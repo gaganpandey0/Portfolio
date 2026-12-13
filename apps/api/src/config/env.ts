@@ -70,8 +70,8 @@ export const env = {
     .filter(Boolean),
   cloudinaryConfigured: Boolean(
     parsed.data.CLOUDINARY_CLOUD_NAME &&
-    parsed.data.CLOUDINARY_API_KEY &&
-    parsed.data.CLOUDINARY_API_SECRET,
+      parsed.data.CLOUDINARY_API_KEY &&
+      parsed.data.CLOUDINARY_API_SECRET,
   ),
   smtpConfigured: Boolean(
     parsed.data.SMTP_HOST && parsed.data.SMTP_USER && parsed.data.SMTP_PASSWORD,
