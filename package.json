@@ -13,7 +13,7 @@
     "build": "pnpm --filter @gp/shared build && pnpm --filter @gp/api build && pnpm --filter @gp/web build",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "typecheck": "pnpm --filter @gp/shared typecheck && pnpm --filter @gp/api typecheck && pnpm --filter @gp/web typecheck",
+    "typecheck": "pnpm --filter @gp/shared build && pnpm --filter @gp/api typecheck && pnpm --filter @gp/web typecheck",
     "test": "pnpm --filter @gp/shared test && pnpm --filter @gp/api test && pnpm --filter @gp/web test",
     "test:e2e": "playwright test",
     "db:generate": "pnpm --filter @gp/api db:generate",
