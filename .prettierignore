@@ -1,0 +1,11 @@
+ponytail/
+Implemetation.md
+dist/
+node_modules/
+coverage/
+uploads/
+e2e/screenshots/
+playwright-report/
+test-results/
+pnpm-lock.yaml
+apps/api/prisma/migrations/
