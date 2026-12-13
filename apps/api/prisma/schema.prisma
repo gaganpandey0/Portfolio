@@ -1,0 +1,817 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ProjectType {
+  PERSONAL
+  FREELANCE
+  TEAM
+  OPEN_SOURCE
+}
+
+enum ProjectLifecycleStatus {
+  IN_PROGRESS
+  COMPLETED
+  MAINTAINED
+  ARCHIVED
+}
+
+enum LearningStatus {
+  CURRENTLY_LEARNING
+  EXPLORING
+  COMPLETED
+}
+
+enum AchievementType {
+  METRIC
+  HACKATHON
+  CODING_BADGE
+  AWARD
+  OTHER
+}
+
+enum ContactStatus {
+  NEW
+  READ
+  REPLIED
+  ARCHIVED
+}
+
+enum PublishableEntityType {
+  PROFILE
+  EXPERIENCE
+  PROJECT
+  CASE_STUDY
+  EDUCATION
+  CERTIFICATION
+  ACHIEVEMENT
+  BLOG_POST
+}
+
+enum AuditEntityType {
+  PROFILE
+  EXPERIENCE
+  PROJECT
+  CASE_STUDY
+  EDUCATION
+  CERTIFICATION
+  ACHIEVEMENT
+  BLOG_POST
+  AUTH
+  RESUME_VERSION
+  MEDIA_ASSET
+  CONTACT_MESSAGE
+  SITE_SETTING
+  SKILL
+  SKILL_CATEGORY
+  CONTRIBUTION
+  PERSONAL_INTEREST
+  LEARNING_ITEM
+  BLOG_CATEGORY
+  TAG
+  SECTION
+}
+
+enum TrafficSource {
+  DIRECT
+  SEARCH
+  SOCIAL
+  REFERRAL
+  CAMPAIGN
+}
+
+enum DeviceType {
+  DESKTOP
+  MOBILE
+  TABLET
+  OTHER
+}
+
+// ============================================================================
+// Authentication
+// ============================================================================
+
+model User {
+  id                String            @id @default(uuid()) @db.Uuid
+  email             String            @unique
+  passwordHash      String            @map("password_hash")
+  displayName       String            @map("display_name")
+  isActive          Boolean           @default(true) @map("is_active")
+  passwordChangedAt DateTime?         @map("password_changed_at") @db.Timestamptz(6)
+  lastLoginAt       DateTime?         @map("last_login_at") @db.Timestamptz(6)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  refreshTokens     RefreshToken[]
+  contentRevisions  ContentRevision[]
+  auditLogs         AuditLog[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  tokenHash         String    @unique @map("token_hash")
+  tokenFamilyId     String    @map("token_family_id") @db.Uuid
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  replacedByTokenId String?   @map("replaced_by_token_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenFamilyId])
+  @@map("refresh_tokens")
+}
+
+// ============================================================================
+// Profile & Settings
+// ============================================================================
+
+model Profile {
+  id                  String        @id @default(uuid()) @db.Uuid
+  fullName            String        @map("full_name")
+  headline            String
+  designation         String
+  currentCompany      String?       @map("current_company")
+  shortBio            String        @map("short_bio")
+  longBio             String?       @map("long_bio")
+  location            String
+  email               String
+  profileMediaId      String?       @map("profile_media_id") @db.Uuid
+  availabilityStatus  String?       @map("availability_status")
+  showAvailability    Boolean       @default(true) @map("show_availability")
+  status              ContentStatus @default(DRAFT)
+  version             Int           @default(1)
+  publishedRevisionId String?       @map("published_revision_id") @db.Uuid
+  publishedAt         DateTime?     @map("published_at") @db.Timestamptz(6)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  profileMedia MediaAsset?  @relation("ProfileMedia", fields: [profileMediaId], references: [id], onDelete: Restrict)
+  socialLinks  SocialLink[]
+
+  @@map("profiles")
+}
+
+model SocialLink {
+  id           String  @id @default(uuid()) @db.Uuid
+  profileId    String  @map("profile_id") @db.Uuid
+  platform     String
+  label        String
+  url          String
+  icon         String
+  displayOrder Int     @default(0) @map("display_order")
+  isVisible    Boolean @default(true) @map("is_visible")
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, displayOrder])
+  @@map("social_links")
+}
+
+model SiteSetting {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique
+  valueJson Json     @map("value_json")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("site_settings")
+}
+
+model PortfolioSection {
+  id                String  @id @default(uuid()) @db.Uuid
+  sectionKey        String  @unique @map("section_key")
+  heading           String
+  description       String?
+  displayOrder      Int     @default(0) @map("display_order")
+  isVisible         Boolean @default(true) @map("is_visible")
+  showInNavigation  Boolean @default(false) @map("show_in_navigation")
+  configurationJson Json?   @map("configuration_json")
+
+  @@map("portfolio_sections")
+}
+
+// ============================================================================
+// Experience & Contributions
+// ============================================================================
+
+model Experience {
+  id                  String        @id @default(uuid()) @db.Uuid
+  companyName         String        @map("company_name")
+  companyWebsite      String?       @map("company_website")
+  companyLogoId       String?       @map("company_logo_id") @db.Uuid
+  designation         String
+  employmentType      String        @map("employment_type")
+  location            String
+  startDate           DateTime      @map("start_date") @db.Date
+  endDate             DateTime?     @map("end_date") @db.Date
+  isCurrent           Boolean       @default(false) @map("is_current")
+  summary             String
+  status              ContentStatus @default(DRAFT)
+  version             Int           @default(1)
+  publishedRevisionId String?       @map("published_revision_id") @db.Uuid
+  publishedAt         DateTime?     @map("published_at") @db.Timestamptz(6)
+  displayOrder        Int           @default(0) @map("display_order")
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  companyLogo   MediaAsset?                @relation("ExperienceLogo", fields: [companyLogoId], references: [id], onDelete: Restrict)
+  achievements  ExperienceAchievement[]
+  contributions ProfessionalContribution[]
+  skills        ExperienceSkill[]
+  caseStudies   CaseStudy[]
+
+  @@index([status, displayOrder])
+  @@map("experiences")
+}
+
+model ExperienceAchievement {
+  id           String  @id @default(uuid()) @db.Uuid
+  experienceId String  @map("experience_id") @db.Uuid
+  title        String
+  description  String?
+  displayOrder Int     @default(0) @map("display_order")
+
+  experience Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+
+  @@map("experience_achievements")
+}
+
+model ProfessionalContribution {
+  id           String  @id @default(uuid()) @db.Uuid
+  experienceId String  @map("experience_id") @db.Uuid
+  title        String
+  domain       String
+  summary      String
+  description  String?
+  displayOrder Int     @default(0) @map("display_order")
+  isVisible    Boolean @default(true) @map("is_visible")
+
+  experience  Experience          @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  skills      ContributionSkill[]
+  caseStudies CaseStudy[]
+
+  @@map("professional_contributions")
+}
+
+model ExperienceSkill {
+  experienceId String @map("experience_id") @db.Uuid
+  skillId      String @map("skill_id") @db.Uuid
+
+  experience Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  skill      Skill      @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([experienceId, skillId])
+  @@map("experience_skills")
+}
+
+model ContributionSkill {
+  contributionId String @map("contribution_id") @db.Uuid
+  skillId        String @map("skill_id") @db.Uuid
+
+  contribution ProfessionalContribution @relation(fields: [contributionId], references: [id], onDelete: Cascade)
+  skill        Skill                    @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([contributionId, skillId])
+  @@map("contribution_skills")
+}
+
+// ============================================================================
+// Projects
+// ============================================================================
+
+model Project {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  slug                String                 @unique
+  title               String
+  shortDescription    String                 @map("short_description")
+  projectType         ProjectType            @map("project_type")
+  projectStatus       ProjectLifecycleStatus @map("project_status")
+  role                String
+  coverMediaId        String?                @map("cover_media_id") @db.Uuid
+  problemStatement    String?                @map("problem_statement")
+  solution            String?
+  description         String?
+  architectureJson    Json?                  @map("architecture_json")
+  challengesJson      Json?                  @map("challenges_json")
+  results             String?
+  githubUrl           String?                @map("github_url")
+  liveUrl             String?                @map("live_url")
+  isFeatured          Boolean                @default(false) @map("is_featured")
+  displayOrder        Int                    @default(0) @map("display_order")
+  status              ContentStatus          @default(DRAFT)
+  version             Int                    @default(1)
+  publishedRevisionId String?                @map("published_revision_id") @db.Uuid
+  publishedAt         DateTime?              @map("published_at") @db.Timestamptz(6)
+  createdAt           DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  coverMedia  MediaAsset?      @relation("ProjectCover", fields: [coverMediaId], references: [id], onDelete: Restrict)
+  images      ProjectImage[]
+  features    ProjectFeature[]
+  skills      ProjectSkill[]
+  caseStudies CaseStudy[]
+
+  @@index([status, displayOrder])
+  @@map("projects")
+}
+
+model ProjectImage {
+  id           String  @id @default(uuid()) @db.Uuid
+  projectId    String  @map("project_id") @db.Uuid
+  mediaId      String  @map("media_id") @db.Uuid
+  caption      String?
+  displayOrder Int     @default(0) @map("display_order")
+
+  project Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  media   MediaAsset @relation("ProjectGalleryMedia", fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@map("project_images")
+}
+
+model ProjectFeature {
+  id           String  @id @default(uuid()) @db.Uuid
+  projectId    String  @map("project_id") @db.Uuid
+  title        String
+  description  String?
+  displayOrder Int     @default(0) @map("display_order")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_features")
+}
+
+model ProjectSkill {
+  projectId String @map("project_id") @db.Uuid
+  skillId   String @map("skill_id") @db.Uuid
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  skill   Skill   @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, skillId])
+  @@map("project_skills")
+}
+
+// ============================================================================
+// Engineering Case Studies
+// ============================================================================
+
+model CaseStudy {
+  id                  String        @id @default(uuid()) @db.Uuid
+  slug                String        @unique
+  title               String
+  summary             String
+  engineeringDomain   String        @map("engineering_domain")
+  experienceId        String?       @map("experience_id") @db.Uuid
+  contributionId      String?       @map("contribution_id") @db.Uuid
+  projectId           String?       @map("project_id") @db.Uuid
+  coverMediaId        String?       @map("cover_media_id") @db.Uuid
+  contentJson         Json          @map("content_json")
+  architectureJson    Json?         @map("architecture_json")
+  isFeatured          Boolean       @default(false) @map("is_featured")
+  displayOrder        Int           @default(0) @map("display_order")
+  status              ContentStatus @default(DRAFT)
+  version             Int           @default(1)
+  publishedRevisionId String?       @map("published_revision_id") @db.Uuid
+  publishedAt         DateTime?     @map("published_at") @db.Timestamptz(6)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  experience   Experience?               @relation(fields: [experienceId], references: [id], onDelete: SetNull)
+  contribution ProfessionalContribution? @relation(fields: [contributionId], references: [id], onDelete: SetNull)
+  project      Project?                  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  coverMedia   MediaAsset?               @relation("CaseStudyCover", fields: [coverMediaId], references: [id], onDelete: Restrict)
+  metrics      CaseStudyMetric[]
+  skills       CaseStudySkill[]
+  achievements Achievement[]
+
+  @@index([status, publishedAt])
+  @@map("case_studies")
+}
+
+model CaseStudyMetric {
+  id           String  @id @default(uuid()) @db.Uuid
+  caseStudyId  String  @map("case_study_id") @db.Uuid
+  label        String
+  beforeValue  String  @map("before_value")
+  afterValue   String  @map("after_value")
+  unit         String?
+  description  String?
+  displayOrder Int     @default(0) @map("display_order")
+
+  caseStudy CaseStudy @relation(fields: [caseStudyId], references: [id], onDelete: Cascade)
+
+  @@map("case_study_metrics")
+}
+
+model CaseStudySkill {
+  caseStudyId String @map("case_study_id") @db.Uuid
+  skillId     String @map("skill_id") @db.Uuid
+
+  caseStudy CaseStudy @relation(fields: [caseStudyId], references: [id], onDelete: Cascade)
+  skill     Skill     @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([caseStudyId, skillId])
+  @@map("case_study_skills")
+}
+
+// ============================================================================
+// Skills
+// ============================================================================
+
+model SkillCategory {
+  id           String  @id @default(uuid()) @db.Uuid
+  name         String
+  slug         String  @unique
+  description  String?
+  displayOrder Int     @default(0) @map("display_order")
+  isVisible    Boolean @default(true) @map("is_visible")
+  skills       Skill[]
+
+  @@map("skill_categories")
+}
+
+model Skill {
+  id           String  @id @default(uuid()) @db.Uuid
+  categoryId   String  @map("category_id") @db.Uuid
+  name         String
+  slug         String  @unique
+  description  String?
+  iconKey      String? @map("icon_key")
+  displayOrder Int     @default(0) @map("display_order")
+  isVisible    Boolean @default(true) @map("is_visible")
+
+  category      SkillCategory       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  experiences   ExperienceSkill[]
+  contributions ContributionSkill[]
+  projects      ProjectSkill[]
+  caseStudies   CaseStudySkill[]
+
+  @@map("skills")
+}
+
+// ============================================================================
+// Education, Certifications, Achievements & About
+// ============================================================================
+
+model Education {
+  id                  String        @id @default(uuid()) @db.Uuid
+  institution         String
+  institutionLogoId   String?       @map("institution_logo_id") @db.Uuid
+  degree              String
+  specialization      String?
+  university          String?
+  location            String
+  startDate           DateTime      @map("start_date") @db.Date
+  endDate             DateTime?     @map("end_date") @db.Date
+  grade               String?
+  description         String?
+  displayOrder        Int           @default(0) @map("display_order")
+  status              ContentStatus @default(DRAFT)
+  version             Int           @default(1)
+  publishedRevisionId String?       @map("published_revision_id") @db.Uuid
+  publishedAt         DateTime?     @map("published_at") @db.Timestamptz(6)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  institutionLogo MediaAsset? @relation("EducationLogo", fields: [institutionLogoId], references: [id], onDelete: Restrict)
+
+  @@map("education")
+}
+
+model Certification {
+  id                  String        @id @default(uuid()) @db.Uuid
+  title               String
+  issuer              String
+  issuerLogoId        String?       @map("issuer_logo_id") @db.Uuid
+  issueDate           DateTime      @map("issue_date") @db.Date
+  expirationDate      DateTime?     @map("expiration_date") @db.Date
+  credentialId        String?       @map("credential_id")
+  verificationUrl     String?       @map("verification_url")
+  certificateMediaId  String?       @map("certificate_media_id") @db.Uuid
+  description         String?
+  displayOrder        Int           @default(0) @map("display_order")
+  status              ContentStatus @default(DRAFT)
+  version             Int           @default(1)
+  publishedRevisionId String?       @map("published_revision_id") @db.Uuid
+  publishedAt         DateTime?     @map("published_at") @db.Timestamptz(6)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  issuerLogo       MediaAsset? @relation("CertificationIssuerLogo", fields: [issuerLogoId], references: [id], onDelete: Restrict)
+  certificateMedia MediaAsset? @relation("CertificationMedia", fields: [certificateMediaId], references: [id], onDelete: Restrict)
+
+  @@map("certifications")
+}
+
+model Achievement {
+  id                  String          @id @default(uuid()) @db.Uuid
+  title               String
+  description         String?
+  achievementType     AchievementType @map("achievement_type")
+  numericValue        Int?            @map("numeric_value")
+  prefix              String?
+  suffix              String?
+  iconKey             String?         @map("icon_key")
+  mediaId             String?         @map("media_id") @db.Uuid
+  caseStudyId         String?         @map("case_study_id") @db.Uuid
+  achievedAt          DateTime?       @map("achieved_at") @db.Date
+  displayOrder        Int             @default(0) @map("display_order")
+  status              ContentStatus   @default(DRAFT)
+  version             Int             @default(1)
+  publishedRevisionId String?         @map("published_revision_id") @db.Uuid
+  publishedAt         DateTime?       @map("published_at") @db.Timestamptz(6)
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  media     MediaAsset? @relation("AchievementMedia", fields: [mediaId], references: [id], onDelete: Restrict)
+  caseStudy CaseStudy?  @relation(fields: [caseStudyId], references: [id], onDelete: SetNull)
+
+  @@map("achievements")
+}
+
+model PersonalInterest {
+  id           String  @id @default(uuid()) @db.Uuid
+  title        String
+  description  String
+  mediaId      String? @map("media_id") @db.Uuid
+  displayOrder Int     @default(0) @map("display_order")
+  isVisible    Boolean @default(true) @map("is_visible")
+
+  media MediaAsset? @relation("InterestMedia", fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@map("personal_interests")
+}
+
+model LearningItem {
+  id           String         @id @default(uuid()) @db.Uuid
+  title        String
+  description  String?
+  status       LearningStatus @default(CURRENTLY_LEARNING)
+  displayOrder Int            @default(0) @map("display_order")
+  isVisible    Boolean        @default(true) @map("is_visible")
+
+  @@map("learning_items")
+}
+
+// ============================================================================
+// Blog
+// ============================================================================
+
+model BlogCategory {
+  id    String     @id @default(uuid()) @db.Uuid
+  name  String
+  slug  String     @unique
+  posts BlogPost[]
+
+  @@map("blog_categories")
+}
+
+model Tag {
+  id    String        @id @default(uuid()) @db.Uuid
+  name  String
+  slug  String        @unique
+  posts BlogPostTag[]
+
+  @@map("tags")
+}
+
+model BlogPost {
+  id                  String        @id @default(uuid()) @db.Uuid
+  slug                String        @unique
+  title               String
+  excerpt             String
+  contentJson         Json          @map("content_json")
+  coverMediaId        String?       @map("cover_media_id") @db.Uuid
+  categoryId          String?       @map("category_id") @db.Uuid
+  seoTitle            String?       @map("seo_title")
+  seoDescription      String?       @map("seo_description")
+  readingTime         Int           @default(5) @map("reading_time")
+  status              ContentStatus @default(DRAFT)
+  version             Int           @default(1)
+  publishedRevisionId String?       @map("published_revision_id") @db.Uuid
+  publishedAt         DateTime?     @map("published_at") @db.Timestamptz(6)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  coverMedia MediaAsset?   @relation("BlogCover", fields: [coverMediaId], references: [id], onDelete: Restrict)
+  category   BlogCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  tags       BlogPostTag[]
+
+  @@index([status, publishedAt])
+  @@map("blog_posts")
+}
+
+model BlogPostTag {
+  blogPostId String @map("blog_post_id") @db.Uuid
+  tagId      String @map("tag_id") @db.Uuid
+
+  blogPost BlogPost @relation(fields: [blogPostId], references: [id], onDelete: Cascade)
+  tag      Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([blogPostId, tagId])
+  @@map("blog_post_tags")
+}
+
+// ============================================================================
+// Media & Resume
+// ============================================================================
+
+model MediaAsset {
+  id                String   @id @default(uuid()) @db.Uuid
+  storageProvider   String   @map("storage_provider")
+  storageIdentifier String   @unique @map("storage_identifier")
+  url               String
+  originalFilename  String   @map("original_filename")
+  mimeType          String   @map("mime_type")
+  fileSize          Int      @map("file_size")
+  width             Int?
+  height            Int?
+  altText           String?  @map("alt_text")
+  caption           String?
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  profiles                 Profile[]          @relation("ProfileMedia")
+  experiences              Experience[]       @relation("ExperienceLogo")
+  projects                 Project[]          @relation("ProjectCover")
+  projectImages            ProjectImage[]     @relation("ProjectGalleryMedia")
+  caseStudies              CaseStudy[]        @relation("CaseStudyCover")
+  education                Education[]        @relation("EducationLogo")
+  certificationsIssuerLogo Certification[]    @relation("CertificationIssuerLogo")
+  certificationsMedia      Certification[]    @relation("CertificationMedia")
+  achievements             Achievement[]      @relation("AchievementMedia")
+  personalInterests        PersonalInterest[] @relation("InterestMedia")
+  blogPosts                BlogPost[]         @relation("BlogCover")
+  resumeVersions           ResumeVersion[]    @relation("ResumeMedia")
+
+  @@map("media_assets")
+}
+
+model ResumeVersion {
+  id               String        @id @default(uuid()) @db.Uuid
+  mediaId          String        @map("media_id") @db.Uuid
+  versionNumber    Int           @unique @map("version_number")
+  title            String
+  downloadFilename String        @map("download_filename")
+  isActive         Boolean       @default(false) @map("is_active")
+  status           ContentStatus @default(DRAFT)
+  version          Int           @default(1)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  publishedAt      DateTime?     @map("published_at") @db.Timestamptz(6)
+
+  media MediaAsset @relation("ResumeMedia", fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@map("resume_versions")
+}
+
+// ============================================================================
+// Publishing & Revisions
+// ============================================================================
+
+model ContentRevision {
+  id             String                @id @default(uuid()) @db.Uuid
+  entityType     PublishableEntityType @map("entity_type")
+  entityId       String                @map("entity_id") @db.Uuid
+  revisionNumber Int                   @map("revision_number")
+  snapshotJson   Json                  @map("snapshot_json")
+  createdBy      String?               @map("created_by") @db.Uuid
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  publishedAt    DateTime?             @map("published_at") @db.Timestamptz(6)
+
+  creator User? @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@unique([entityType, entityId, revisionNumber])
+  @@index([entityType, entityId, createdAt])
+  @@map("content_revisions")
+}
+
+// ============================================================================
+// Visitor Analytics
+// ============================================================================
+
+model Visitor {
+  id               String   @id @default(uuid()) @db.Uuid
+  visitorTokenHash String   @unique @map("visitor_token_hash")
+  firstSeenAt      DateTime @default(now()) @map("first_seen_at") @db.Timestamptz(6)
+  lastSeenAt       DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  sessions VisitorSession[]
+
+  @@index([lastSeenAt])
+  @@map("visitors")
+}
+
+model VisitorSession {
+  id                String        @id @default(uuid()) @db.Uuid
+  visitorId         String        @map("visitor_id") @db.Uuid
+  sessionTokenHash  String        @unique @map("session_token_hash")
+  startedAt         DateTime      @default(now()) @map("started_at") @db.Timestamptz(6)
+  lastActivityAt    DateTime      @default(now()) @map("last_activity_at") @db.Timestamptz(6)
+  endedAt           DateTime?     @map("ended_at") @db.Timestamptz(6)
+  landingPage       String        @map("landing_page")
+  exitPage          String?       @map("exit_page")
+  referrer          String?
+  trafficSource     TrafficSource @default(DIRECT) @map("traffic_source")
+  utmSource         String?       @map("utm_source")
+  utmMedium         String?       @map("utm_medium")
+  utmCampaign       String?       @map("utm_campaign")
+  deviceType        DeviceType    @default(OTHER) @map("device_type")
+  browser           String        @default("Unknown")
+  operatingSystem   String        @default("Unknown") @map("operating_system")
+  engagementSeconds Int           @default(0) @map("engagement_seconds")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  visitor Visitor        @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  events  VisitorEvent[]
+
+  @@index([visitorId, startedAt])
+  @@index([startedAt])
+  @@map("visitor_sessions")
+}
+
+model VisitorEvent {
+  id            String   @id @default(uuid()) @db.Uuid
+  clientEventId String   @unique @map("client_event_id") @db.Uuid
+  sessionId     String   @map("session_id") @db.Uuid
+  eventType     String   @map("event_type")
+  pagePath      String   @map("page_path")
+  entityType    String?  @map("entity_type")
+  entityId      String?  @map("entity_id") @db.Uuid
+  metadataJson  Json?    @map("metadata_json")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session VisitorSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@index([eventType, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@map("visitor_events")
+}
+
+// ============================================================================
+// Contact, Audit & External Cache
+// ============================================================================
+
+model ContactMessage {
+  id        String        @id @default(uuid()) @db.Uuid
+  name      String
+  email     String
+  subject   String
+  message   String
+  status    ContactStatus @default(NEW)
+  isRead    Boolean       @default(false) @map("is_read")
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isRead, createdAt])
+  @@map("contact_messages")
+}
+
+model AuditLog {
+  id          String          @id @default(uuid()) @db.Uuid
+  userId      String?         @map("user_id") @db.Uuid
+  action      String
+  entityType  AuditEntityType @map("entity_type")
+  entityId    String?         @map("entity_id") @db.Uuid
+  description String
+  changesJson Json?           @map("changes_json")
+  requestId   String          @map("request_id")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model IntegrationCache {
+  id          String   @id @default(uuid()) @db.Uuid
+  provider    String
+  cacheKey    String   @map("cache_key")
+  payloadJson Json     @map("payload_json")
+  fetchedAt   DateTime @map("fetched_at") @db.Timestamptz(6)
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
+  lastError   String?  @map("last_error")
+
+  @@unique([provider, cacheKey])
+  @@map("integration_cache")
+}
