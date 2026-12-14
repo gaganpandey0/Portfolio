@@ -1,4 +1,5 @@
 ponytail/
+.agents/
 Implemetation.md
 dist/
 node_modules/

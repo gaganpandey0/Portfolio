@@ -32,14 +32,21 @@ const envSchema = z.object({
   GITHUB_TOKEN: z.string().optional().default(''),
 
   SMTP_HOST: z.string().optional().default(''),
-  SMTP_PORT: z.coerce.number().int().optional().default(587),
+  SMTP_PORT: z.preprocess(
+    (v) => (v === '' || v === undefined ? undefined : v),
+    z.coerce.number().int().min(1).max(65535).default(587),
+  ),
   SMTP_SECURE: z
     .string()
     .optional()
     .transform((v) => v === 'true'),
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASSWORD: z.string().optional().default(''),
-  CONTACT_NOTIFICATION_EMAIL: z.string().email().optional(),
+  SMTP_FROM: z.string().optional().default(''),
+  CONTACT_NOTIFICATION_EMAIL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().email().optional(),
+  ),
 
   ANALYTICS_ENABLED: z
     .string()

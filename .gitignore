@@ -2,14 +2,17 @@
 node_modules/
 .pnpm-store/
 
-# Build outputs
+# Build outputs & caches
 dist/
 build/
+*.tsbuildinfo
+.vite/
+.eslintcache
 
 # Environment
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # Uploads & generated artifacts
 uploads/
@@ -17,6 +20,10 @@ coverage/
 e2e/screenshots/
 playwright-report/
 test-results/
+
+# Local agent / plugin tooling
+.agents/
+ponytail/
 
 # Logs & OS files
 *.log

@@ -62,7 +62,7 @@ export const SEED_IDS = {
 
 export const SKILL_CATEGORIES_SEED = [
   {
-    name: 'Programming languages',
+    name: 'Programming Languages',
     slug: 'programming-languages',
     description:
       'Core languages used across backend services, frontend apps, and database queries.',
@@ -75,20 +75,22 @@ export const SKILL_CATEGORIES_SEED = [
     ],
   },
   {
-    name: 'Frontend',
+    name: 'Frontend Development',
     slug: 'frontend',
     description: 'Modern component architectures, responsive layouts, and accessible interfaces.',
     displayOrder: 2,
     skills: [
-      { name: 'React', slug: 'react', iconKey: 'atom', displayOrder: 1 },
+      { name: 'React.js', slug: 'react', iconKey: 'atom', displayOrder: 1 },
       { name: 'Angular', slug: 'angular', iconKey: 'shield', displayOrder: 2 },
-      { name: 'HTML', slug: 'html', iconKey: 'code-2', displayOrder: 3 },
-      { name: 'CSS', slug: 'css', iconKey: 'palette', displayOrder: 4 },
+      { name: 'HTML5', slug: 'html', iconKey: 'code-2', displayOrder: 3 },
+      { name: 'CSS3', slug: 'css', iconKey: 'palette', displayOrder: 4 },
       { name: 'Tailwind CSS', slug: 'tailwind-css', iconKey: 'wind', displayOrder: 5 },
+      { name: 'Bootstrap', slug: 'bootstrap', iconKey: 'layout', displayOrder: 6 },
+      { name: 'React Native', slug: 'react-native', iconKey: 'react', displayOrder: 7 },
     ],
   },
   {
-    name: 'Backend',
+    name: 'Backend Development',
     slug: 'backend',
     description: 'API design, authentication, business logic, and scalable server runtimes.',
     displayOrder: 3,
@@ -103,10 +105,17 @@ export const SKILL_CATEGORIES_SEED = [
       { name: 'Node.js', slug: 'nodejs', iconKey: 'cpu', displayOrder: 3 },
       { name: 'Express.js', slug: 'expressjs', iconKey: 'route', displayOrder: 4 },
       { name: 'REST APIs', slug: 'rest-apis', iconKey: 'network', displayOrder: 5 },
+      { name: 'Socket.IO', slug: 'socket-io', iconKey: 'radio', displayOrder: 6 },
+      {
+        name: 'Third-Party API Integration',
+        slug: 'api-integration',
+        iconKey: 'plug',
+        displayOrder: 7,
+      },
     ],
   },
   {
-    name: 'Databases',
+    name: 'Databases & ORM',
     slug: 'databases',
     description:
       'Relational and document databases, indexing, query optimization, and schema design.',
@@ -116,17 +125,30 @@ export const SKILL_CATEGORIES_SEED = [
       { name: 'SQL Server', slug: 'sql-server', iconKey: 'hard-drive', displayOrder: 2 },
       { name: 'MongoDB', slug: 'mongodb', iconKey: 'layers', displayOrder: 3 },
       { name: 'MySQL', slug: 'mysql', iconKey: 'table', displayOrder: 4 },
+      {
+        name: 'Entity Framework Core',
+        slug: 'entity-framework-core',
+        iconKey: 'database',
+        displayOrder: 5,
+      },
+      { name: 'Mongoose', slug: 'mongoose', iconKey: 'layers', displayOrder: 6 },
+      {
+        name: 'Database Optimization',
+        slug: 'database-optimization',
+        iconKey: 'gauge',
+        displayOrder: 7,
+      },
     ],
   },
   {
-    name: 'Cloud and DevOps',
+    name: 'Cloud & DevOps',
     slug: 'cloud-and-devops',
     description: 'Cloud integrations, repository governance, CI/CD automation, and code quality.',
     displayOrder: 5,
     skills: [
-      { name: 'AWS', slug: 'aws', iconKey: 'cloud', displayOrder: 1 },
+      { name: 'Amazon Web Services', slug: 'aws', iconKey: 'cloud', displayOrder: 1 },
       {
-        name: 'Azure integrations',
+        name: 'Microsoft Azure',
         slug: 'azure-integrations',
         iconKey: 'cloud-cog',
         displayOrder: 2,
@@ -136,35 +158,138 @@ export const SKILL_CATEGORIES_SEED = [
       { name: 'GitHub Actions', slug: 'github-actions', iconKey: 'workflow', displayOrder: 5 },
       { name: 'CI/CD', slug: 'cicd', iconKey: 'repeat', displayOrder: 6 },
       { name: 'SonarQube', slug: 'sonarqube', iconKey: 'scan-search', displayOrder: 7 },
+      { name: 'Linux', slug: 'linux', iconKey: 'terminal', displayOrder: 8 },
+      { name: 'Docker', slug: 'docker', iconKey: 'docker', displayOrder: 9 },
     ],
   },
   {
-    name: 'Data and background processing',
+    name: 'Data Engineering & Background Processing',
     slug: 'data-and-background-processing',
     description:
       'Automated extraction, transformation, loading, and reliable background job scheduling.',
     displayOrder: 6,
     skills: [
-      { name: 'ETL', slug: 'etl', iconKey: 'arrow-left-right', displayOrder: 1 },
+      { name: 'ETL Pipelines', slug: 'etl', iconKey: 'arrow-left-right', displayOrder: 1 },
       { name: 'Quartz.NET', slug: 'quartz-net', iconKey: 'clock', displayOrder: 2 },
       { name: 'Hangfire', slug: 'hangfire', iconKey: 'flame', displayOrder: 3 },
+      {
+        name: '.NET Background Services',
+        slug: 'dotnet-background-services',
+        iconKey: 'server',
+        displayOrder: 4,
+      },
     ],
   },
   {
-    name: 'Engineering concepts',
+    name: 'Software Engineering',
     slug: 'engineering-concepts',
     description:
       'Foundational software design principles, access control models, and architecture.',
     displayOrder: 7,
     skills: [
-      { name: 'OOP', slug: 'oop', iconKey: 'box', displayOrder: 1 },
-      { name: 'SOLID', slug: 'solid', iconKey: 'blocks', displayOrder: 2 },
-      { name: 'DSA', slug: 'dsa', iconKey: 'binary', displayOrder: 3 },
-      { name: 'RBAC', slug: 'rbac', iconKey: 'lock', displayOrder: 4 },
+      { name: 'Data Structures & Algorithms', slug: 'dsa', iconKey: 'binary', displayOrder: 1 },
+      { name: 'Object-Oriented Programming', slug: 'oop', iconKey: 'box', displayOrder: 2 },
+      { name: 'SOLID Principles', slug: 'solid', iconKey: 'blocks', displayOrder: 3 },
+      { name: 'Role-Based Access Control', slug: 'rbac', iconKey: 'lock', displayOrder: 6 },
       { name: 'System Design', slug: 'system-design', iconKey: 'git-fork', displayOrder: 5 },
+      {
+        name: 'Clean Architecture',
+        slug: 'clean-architecture',
+        iconKey: 'layers',
+        displayOrder: 4,
+      },
+      {
+        name: 'JWT Authentication',
+        slug: 'jwt-authentication',
+        iconKey: 'key-round',
+        displayOrder: 7,
+      },
+      {
+        name: 'Performance Optimization',
+        slug: 'performance-optimization',
+        iconKey: 'gauge',
+        displayOrder: 8,
+      },
+    ],
+  },
+  {
+    name: 'Tools & Testing',
+    slug: 'tools-testing',
+    description: 'Tools used to document, inspect, and test APIs and frontend applications.',
+    displayOrder: 8,
+    skills: [
+      { name: 'Postman', slug: 'postman', iconKey: 'send', displayOrder: 1 },
+      { name: 'Swagger / OpenAPI', slug: 'swagger-openapi', iconKey: 'file-text', displayOrder: 2 },
+      { name: 'Newman', slug: 'newman', iconKey: 'terminal', displayOrder: 3 },
+      { name: 'Jasmine', slug: 'jasmine', iconKey: 'flower', displayOrder: 4 },
+      { name: 'Karma', slug: 'karma', iconKey: 'test-tube', displayOrder: 5 },
     ],
   },
 ] as const;
+
+export const SKILL_DESCRIPTIONS_SEED: Record<string, string> = {
+  'c-sharp': 'Backend application development using the .NET ecosystem.',
+  javascript: 'Full-stack web application development.',
+  typescript: 'Type-safe frontend and backend application development.',
+  sql: 'Relational database queries, data manipulation and query optimization.',
+  react: 'Component-based frontend development and interactive user interfaces.',
+  angular: 'Structured frontend development for enterprise applications.',
+  html: 'Semantic and accessible web page structure.',
+  css: 'Responsive layouts, styling and user interface animations.',
+  'tailwind-css': 'Utility-first styling and responsive interface development.',
+  bootstrap: 'Responsive frontend components and layouts.',
+  'react-native': 'Cross-platform mobile application development.',
+  dotnet: 'Backend services and business application development using C# and .NET.',
+  'aspnet-core-web-api':
+    'RESTful API development, middleware, authentication and backend business logic.',
+  nodejs: 'Server-side JavaScript and asynchronous backend services.',
+  expressjs: 'REST API development, routing and middleware implementation.',
+  'rest-apis':
+    'Design and development of RESTful services with validation, pagination and authentication.',
+  'socket-io': 'Real-time client-server communication.',
+  'api-integration':
+    'Integration of cloud services, payment gateways, storage APIs and external platforms.',
+  postgresql: 'Relational database design, querying and application data management.',
+  'sql-server': 'Enterprise relational databases, indexing and query performance optimization.',
+  mongodb: 'Document-oriented database modeling and application data management.',
+  mysql: 'Relational database management and SQL queries.',
+  'entity-framework-core':
+    'Object-relational mapping, LINQ queries and database migrations in .NET applications.',
+  mongoose: 'MongoDB schema modeling and data access in Node.js applications.',
+  'database-optimization':
+    'Query optimization, indexing and cursor-based pagination for large datasets.',
+  aws: 'Experience with EC2 deployment, S3 storage and AWS security service integrations.',
+  'azure-integrations':
+    'Azure service integrations for cloud security and compliance applications.',
+  git: 'Version control, branching strategies and collaborative development.',
+  github: 'Repository management, organization administration and developer collaboration.',
+  'github-actions': 'Automated build, testing, code analysis and deployment workflows.',
+  cicd: 'Continuous integration and delivery workflow automation.',
+  sonarqube: 'Static code analysis, code quality monitoring and quality gate integration.',
+  linux: 'Ubuntu server administration, application deployment and service management.',
+  docker: 'Container-based development environments and database operations.',
+  etl: 'Automated data extraction, transformation and loading workflows.',
+  'quartz-net': 'Scheduled background jobs and automated data processing pipelines.',
+  hangfire:
+    'Recurring background jobs, asynchronous processing and external service synchronization.',
+  'dotnet-background-services':
+    'Hosted services and background task processing in .NET applications.',
+  dsa: 'Algorithmic problem solving with over 200 LeetCode problems solved.',
+  oop: 'Object-oriented design, encapsulation, abstraction, inheritance and polymorphism.',
+  solid: 'Maintainable and extensible object-oriented software design.',
+  'clean-architecture': 'Separation of concerns and maintainable application architecture.',
+  'system-design':
+    'Designing application components, database relationships and service interactions.',
+  rbac: 'Permission-based authorization and role management.',
+  'jwt-authentication': 'Token-based authentication and protected API access.',
+  'performance-optimization':
+    'Identifying performance bottlenecks and improving API and database response times.',
+  postman: 'API development, debugging and endpoint testing.',
+  'swagger-openapi': 'REST API documentation and interactive endpoint exploration.',
+  newman: 'Command-line execution of Postman API test collections.',
+  jasmine: 'JavaScript and Angular unit testing.',
+  karma: 'Browser-based test execution for frontend applications.',
+};
 
 export const PORTFOLIO_SECTIONS_SEED: Array<{
   sectionKey: PortfolioSectionKey;

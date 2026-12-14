@@ -9,6 +9,7 @@ import {
   PORTFOLIO_SECTIONS_SEED,
   SEED_IDS,
   SKILL_CATEGORIES_SEED,
+  SKILL_DESCRIPTIONS_SEED,
 } from './seed-data.js';
 
 config({ path: path.resolve(process.cwd(), '../../.env') });
@@ -55,6 +56,26 @@ async function upsertPublishedRevision(
 
 async function main() {
   const now = new Date();
+  const syncContent = process.argv.includes('--sync-content');
+  const seedMarkerKey = 'private_seed_initial_content_complete';
+  const seedMarker = await prisma.siteSetting.findUnique({ where: { key: seedMarkerKey } });
+  const existingCounts = await Promise.all([
+    prisma.profile.count(),
+    prisma.skillCategory.count(),
+    prisma.project.count(),
+    prisma.experience.count(),
+    prisma.caseStudy.count(),
+    prisma.education.count(),
+    prisma.certification.count(),
+    prisma.achievement.count(),
+    prisma.siteSetting.count(),
+  ]);
+  const existingContent = seedMarker ? true : existingCounts.some((count) => count > 0);
+  if (existingContent && !syncContent) {
+    throw new Error(
+      'Content already exists. Use the explicit --sync-content flag to overwrite seed-managed content.',
+    );
+  }
 
   await prisma.$transaction(async (tx) => {
     // 1. Skills & Categories (exact Section 7.7 list, no Java)
@@ -96,6 +117,7 @@ async function main() {
           update: {
             categoryId: category.id,
             name: skillData.name,
+            description: SKILL_DESCRIPTIONS_SEED[skillData.slug],
             iconKey: skillData.iconKey,
             displayOrder: skillData.displayOrder,
             isVisible: true,
@@ -104,6 +126,7 @@ async function main() {
             categoryId: category.id,
             name: skillData.name,
             slug: skillData.slug,
+            description: SKILL_DESCRIPTIONS_SEED[skillData.slug],
             iconKey: skillData.iconKey,
             displayOrder: skillData.displayOrder,
             isVisible: true,
@@ -366,6 +389,7 @@ async function main() {
           'sql',
           'rest-apis',
           'rbac',
+          'database-optimization',
         ],
       },
       {
@@ -385,6 +409,7 @@ async function main() {
           'aws',
           'azure-integrations',
           'github',
+          'api-integration',
         ],
       },
       {
@@ -396,7 +421,16 @@ async function main() {
         description:
           '• Developed automated ETL pipelines using Quartz.NET.\n• Implemented scheduled background processing for extraction, transformation, and loading workflows.\n• Integrated AWS S3 for data storage and contributed to construction management and reporting functionality.',
         displayOrder: 3,
-        skillSlugs: ['dotnet', 'aspnet-core-web-api', 'etl', 'quartz-net', 'aws', 'sql-server'],
+        skillSlugs: [
+          'dotnet',
+          'c-sharp',
+          'aspnet-core-web-api',
+          'etl',
+          'quartz-net',
+          'aws',
+          'sql-server',
+          'clean-architecture',
+        ],
       },
       {
         id: SEED_IDS.experience.contributions.pms,
@@ -407,7 +441,7 @@ async function main() {
         description:
           '• Implemented AI-related integrations within the internal ERP platform.\n• Worked on project management functionality and REST APIs.\n• Developed background services supporting approximately 65–70 employees.',
         displayOrder: 4,
-        skillSlugs: ['react', 'dotnet', 'rest-apis'],
+        skillSlugs: ['react', 'dotnet', 'rest-apis', 'dotnet-background-services'],
       },
       {
         id: SEED_IDS.experience.contributions.githubAdmin,
@@ -1551,6 +1585,12 @@ async function main() {
         },
       });
     }
+
+    await tx.siteSetting.upsert({
+      where: { key: seedMarkerKey },
+      update: {},
+      create: { key: seedMarkerKey, valueJson: true },
+    });
   });
 
   console.log('Seed completed successfully (no admin user created; run pnpm admin:create).');

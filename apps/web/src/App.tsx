@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUpRight, Mail, Menu, Moon, Search, Sun, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, FileText, Mail, Search, X } from 'lucide-react';
 import { CommandPalette, DeveloperTerminal, TerminalButton } from './InteractiveFeatures';
+import { SiteHeader } from './SiteHeader';
+import { createNavigationSections } from './siteNavigation';
+import { projectHasSkill } from './projectFilters';
 import {
   chooseAnalyticsConsent,
   deleteVisitorAnalytics,
@@ -11,6 +14,7 @@ import {
 } from './lib/visitor-analytics';
 
 type Entry = Record<string, unknown>;
+type SkillFilter = { id: string; name: string };
 type Portfolio = {
   profile: Entry | null;
   experiences: Entry[];
@@ -83,13 +87,8 @@ export default function App() {
   const [portfolio, setPortfolio] = useState<Portfolio>(emptyPortfolio);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [theme, setTheme] = useState(() => {
-    const saved = localStorage.getItem('gp-theme');
-    return saved === 'light' || saved === 'dark' ? saved : 'system';
-  });
   const [contactState, setContactState] = useState('');
   const [sending, setSending] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [cookiePreferencesOpen, setCookiePreferencesOpen] = useState(false);
   const [consent, setConsent] = useState<'accepted' | 'rejected' | null>(() =>
     readAnalyticsConsent(),
@@ -97,7 +96,8 @@ export default function App() {
   const [cookieMessage, setCookieMessage] = useState('');
   const [projectQuery, setProjectQuery] = useState('');
   const [projectType, setProjectType] = useState('ALL');
-  const [skillFilter, setSkillFilter] = useState('');
+  const [skillFilter, setSkillFilter] = useState<SkillFilter | null>(null);
+  const [selectedSkillDetail, setSelectedSkillDetail] = useState<Entry | null>(null);
   const [blogPosts, setBlogPosts] = useState<Entry[]>([]);
   const [developerActivity, setDeveloperActivity] = useState<Entry | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -112,17 +112,16 @@ export default function App() {
     text(sectionConfig(key)?.heading, fallback);
   const sectionDescription = (key: string, fallback: string) =>
     text(sectionConfig(key)?.description, fallback);
+  const navigationSections = createNavigationSections(
+    portfolio,
+    developerActivity,
+    blogPosts.length > 0,
+  );
   const filteredProjects = useMemo(
     () =>
       portfolio.projects.filter((project) => {
         const matchesType = projectType === 'ALL' || text(project.projectType) === projectType;
-        const skills = entries(project.skills)
-          .map((item) => {
-            const skill = item.skill as Entry | undefined;
-            return `${text(skill?.name, text(item.name))} ${text(skill?.slug)}`.toLowerCase();
-          })
-          .join(' ');
-        const matchesSkill = !skillFilter || skills.includes(skillFilter.toLowerCase());
+        const matchesSkill = !skillFilter || projectHasSkill(project, skillFilter.id);
         const matchesQuery =
           !projectQuery ||
           `${text(project.title)} ${text(project.shortDescription)} ${text(project.description)}`
@@ -132,12 +131,6 @@ export default function App() {
       }),
     [portfolio.projects, projectQuery, projectType, skillFilter],
   );
-
-  useEffect(() => {
-    if (theme === 'system') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme;
-    localStorage.setItem('gp-theme', theme);
-  }, [theme]);
 
   useEffect(() => {
     let active = true;
@@ -280,6 +273,40 @@ export default function App() {
     }
   }
 
+  function selectTechnologyFilter(
+    skill: Entry | undefined,
+    relation?: Entry,
+    options?: { fromSkillsSection?: boolean; forceProjectFilter?: boolean },
+  ) {
+    const id = text(skill?.id, text(relation?.skillId));
+    if (!id) return;
+    const name = text(skill?.name, text(relation?.name));
+    const hasProjects = portfolio.projects.some((project) => projectHasSkill(project, id));
+
+    if (options?.fromSkillsSection && !options.forceProjectFilter && !hasProjects) {
+      setSelectedSkillDetail(skill ?? null);
+      trackVisitorEvent({
+        eventType: 'SKILL_VIEW',
+        pagePath: '/',
+        metadata: { skillId: id, skillName: name },
+      });
+      return;
+    }
+
+    setSelectedSkillDetail(null);
+    if (options?.fromSkillsSection) {
+      setProjectQuery('');
+      setProjectType('ALL');
+    }
+    setSkillFilter({ id, name });
+    document.querySelector('#work')?.scrollIntoView({ behavior: 'smooth' });
+    trackVisitorEvent({
+      eventType: 'SKILL_VIEW',
+      pagePath: '/',
+      metadata: { skillId: id, skillName: name },
+    });
+  }
+
   async function deleteAnalyticsData() {
     setCookieMessage('');
     try {
@@ -300,53 +327,26 @@ export default function App() {
         aria-hidden="true"
         style={{ transform: `scaleX(${scrollProgress})` }}
       />
-      <header className="site-header">
-        <a className="wordmark" href="#top" aria-label="Back to top">
-          GP<span>.</span>
-        </a>
-        <nav className={mobileNavOpen ? 'open' : ''} aria-label="Main navigation">
-          <a href="#work" onClick={() => setMobileNavOpen(false)}>
-            Work
-          </a>
-          <a href="#experience" onClick={() => setMobileNavOpen(false)}>
-            Experience
-          </a>
-          <a href="#about" onClick={() => setMobileNavOpen(false)}>
-            About
-          </a>
-          <a href="#contact" onClick={() => setMobileNavOpen(false)}>
-            Contact
-          </a>
-        </nav>
-        <div className="header-actions">
-          <CommandPalette
-            projectCount={portfolio.projects.length}
-            onOpenTerminal={() => setTerminalOpen(true)}
-          />
-          <TerminalButton onClick={() => setTerminalOpen(true)} />
-          <a className="resume-nav" href="/resume">
-            Resume <ArrowUpRight size={14} />
-          </a>
-          <button
-            className="theme-toggle"
-            type="button"
-            onClick={() =>
-              setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')
-            }
-            aria-label={`Theme: ${theme}. Switch to ${theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system'}`}
-          >
-            {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-          </button>
-          <button
-            className="mobile-menu-toggle"
-            type="button"
-            onClick={() => setMobileNavOpen(!mobileNavOpen)}
-            aria-label={mobileNavOpen ? 'Close menu' : 'Open menu'}
-          >
-            {mobileNavOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        </div>
-      </header>
+      <SiteHeader
+        items={navigationSections.map(({ id, label, icon }) => ({
+          id,
+          label,
+          href: `#${id}`,
+          icon,
+        }))}
+        actions={
+          <>
+            <CommandPalette
+              sections={navigationSections}
+              onOpenTerminal={() => setTerminalOpen(true)}
+            />
+            <TerminalButton onClick={() => setTerminalOpen(true)} />
+            <a className="resume-nav" href="/resume" aria-label="View resume" title="View resume">
+              <FileText size={17} />
+            </a>
+          </>
+        }
+      />
 
       <main id="top">
         <section className="hero page-width" aria-labelledby="hero-title">
@@ -428,8 +428,8 @@ export default function App() {
               <option value="OPEN_SOURCE">Open source</option>
             </select>
             {skillFilter && (
-              <button type="button" className="filter-chip" onClick={() => setSkillFilter('')}>
-                Technology: {skillFilter} <X size={13} />
+              <button type="button" className="filter-chip" onClick={() => setSkillFilter(null)}>
+                Technology: {skillFilter.name} <X size={13} />
               </button>
             )}
           </div>
@@ -474,19 +474,7 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const name = text(skill?.name, text(item.name));
-                                  setSkillFilter(name);
-                                  document
-                                    .querySelector('#work')
-                                    ?.scrollIntoView({ behavior: 'smooth' });
-                                  trackVisitorEvent({
-                                    eventType: 'SKILL_VIEW',
-                                    pagePath: '/',
-                                    metadata: {
-                                      skillName: name,
-                                      skillId: text(skill?.id) || undefined,
-                                    },
-                                  });
+                                  selectTechnologyFilter(skill, item);
                                 }}
                               >
                                 {text(skill?.name, text(item.name))}
@@ -512,14 +500,29 @@ export default function App() {
               ))}
             </div>
           ) : (
-            <EmptyState
-              loading={loading}
-              label={
-                portfolio.projects.length
-                  ? 'No projects match those filters.'
-                  : 'Published projects will appear here.'
-              }
-            />
+            <div className="empty-filter-state">
+              <EmptyState
+                loading={loading}
+                label={
+                  portfolio.projects.length
+                    ? 'No projects match those filters.'
+                    : 'Published projects will appear here.'
+                }
+              />
+              {(Boolean(projectQuery) || projectType !== 'ALL' || Boolean(skillFilter)) && (
+                <button
+                  type="button"
+                  className="filter-chip"
+                  onClick={() => {
+                    setProjectQuery('');
+                    setProjectType('ALL');
+                    setSkillFilter(null);
+                  }}
+                >
+                  Reset filters <X size={13} />
+                </button>
+              )}
+            </div>
           )}
         </section>
 
@@ -549,30 +552,46 @@ export default function App() {
           </section>
         )}
 
-        {portfolio.achievements.some(
-          (achievement) => text(achievement.achievementType) === 'METRIC',
-        ) && (
-          <section className="impact-strip page-width" aria-label="Engineering impact">
-            <p className="eyebrow">SELECTED IMPACT</p>
-            <div>
-              {portfolio.achievements
-                .filter((achievement) => text(achievement.achievementType) === 'METRIC')
-                .slice(0, 4)
-                .map((metric, index) => (
-                  <article key={text(metric.id, String(index))}>
-                    <strong>
-                      {text(metric.prefix)}
-                      {metric.numericValue === null || metric.numericValue === undefined
-                        ? ''
-                        : String(metric.numericValue)}
-                      {text(metric.suffix)}
-                    </strong>
-                    <span>{text(metric.title)}</span>
-                  </article>
-                ))}
-            </div>
-          </section>
-        )}
+        {sectionVisible('impact') &&
+          portfolio.achievements.some(
+            (achievement) => text(achievement.achievementType) === 'METRIC',
+          ) && (
+            <section
+              className="impact-strip page-width"
+              id="impact"
+              aria-label="Engineering impact"
+            >
+              <p className="eyebrow">SELECTED IMPACT</p>
+              <div>
+                {portfolio.achievements
+                  .filter((achievement) => text(achievement.achievementType) === 'METRIC')
+                  .slice(0, 4)
+                  .map((metric, index) => {
+                    const media = metric.media as Entry | undefined;
+                    return (
+                      <article key={text(metric.id, String(index))}>
+                        {typeof media?.url === 'string' && (
+                          <img
+                            className="achievement-metric-image"
+                            src={text(media.url)}
+                            alt={text(media.altText, text(metric.title))}
+                            loading="lazy"
+                          />
+                        )}
+                        <strong>
+                          {text(metric.prefix)}
+                          {metric.numericValue === null || metric.numericValue === undefined
+                            ? ''
+                            : String(metric.numericValue)}
+                          {text(metric.suffix)}
+                        </strong>
+                        <span>{text(metric.title)}</span>
+                      </article>
+                    );
+                  })}
+              </div>
+            </section>
+          )}
 
         <section
           className="section page-width"
@@ -674,8 +693,19 @@ export default function App() {
                   ),
                 )}
               </p>
-              {portfolio.education.length > 0 && (
-                <div className="about-subsection">
+              {portfolio.learningItems.length > 0 && (
+                <div className="about-subsection" id="learning">
+                  <h3>Currently learning</h3>
+                  {portfolio.learningItems.map((item, i) => (
+                    <p key={text(item.id, String(i))}>
+                      {text(item.title)}
+                      {item.description ? ` — ${text(item.description)}` : ''}
+                    </p>
+                  ))}
+                </div>
+              )}
+              {sectionVisible('education') && portfolio.education.length > 0 && (
+                <div className="about-subsection" id="education">
                   <h3>Education</h3>
                   {portfolio.education.map((item, i) => (
                     <p key={text(item.id, String(i))}>
@@ -696,55 +726,90 @@ export default function App() {
                     <div className="skill-group" key={text(category.id, String(i))}>
                       <span>{text(category.name)}</span>
                       <div className="skill-buttons">
-                        {entries(category.skills).map((skill, skillIndex) => (
-                          <button
-                            key={text(skill.id, String(skillIndex))}
-                            type="button"
-                            onClick={() => {
-                              const name = text(skill.name);
-                              setSkillFilter(name);
-                              document
-                                .querySelector('#work')
-                                ?.scrollIntoView({ behavior: 'smooth' });
-                              trackVisitorEvent({
-                                eventType: 'SKILL_VIEW',
-                                pagePath: '/',
-                                metadata: { skillId: text(skill.id) || undefined, skillName: name },
-                              });
-                            }}
-                          >
-                            {text(skill.name)}
-                            {entries((skill.associations as Entry | undefined)?.projects).length >
-                              0 && (
-                              <small>
-                                {entries((skill.associations as Entry).projects).length}
-                              </small>
-                            )}
-                          </button>
-                        ))}
+                        {entries(category.skills).map((skill, skillIndex) => {
+                          const sid = text(skill.id);
+                          const isActive =
+                            skillFilter?.id === sid || text(selectedSkillDetail?.id) === sid;
+                          const matchedProjectCount = portfolio.projects.filter((project) =>
+                            projectHasSkill(project, sid),
+                          ).length;
+                          return (
+                            <button
+                              key={sid || String(skillIndex)}
+                              type="button"
+                              className={isActive ? 'active' : undefined}
+                              aria-pressed={isActive}
+                              onClick={() => {
+                                selectTechnologyFilter(skill, undefined, {
+                                  fromSkillsSection: true,
+                                });
+                              }}
+                            >
+                              {text(skill.name)}
+                              {matchedProjectCount > 0 && <small>{matchedProjectCount}</small>}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   ))}
+                  {selectedSkillDetail && (
+                    <div className="skill-detail-card" role="region" aria-label="Skill usage">
+                      <div className="skill-detail-head">
+                        <strong>{text(selectedSkillDetail.name)}</strong>
+                        <button
+                          type="button"
+                          className="filter-chip"
+                          onClick={() => setSelectedSkillDetail(null)}
+                          aria-label="Close skill details"
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                      {text(selectedSkillDetail.description) && (
+                        <p>{text(selectedSkillDetail.description)}</p>
+                      )}
+                      {(() => {
+                        const assoc = selectedSkillDetail.associations as Entry | undefined;
+                        const exps = entries(assoc?.experiences);
+                        const studies = entries(assoc?.caseStudies);
+                        return (
+                          <>
+                            {(exps.length > 0 || studies.length > 0) && (
+                              <div className="skill-detail-links">
+                                {exps.map((exp, idx) => (
+                                  <a key={text(exp.id, String(idx))} href="#experience">
+                                    {text(exp.companyName)} · {text(exp.designation)}
+                                  </a>
+                                ))}
+                                {studies.map((cs, idx) => (
+                                  <a
+                                    key={text(cs.id, String(idx))}
+                                    href={`/engineering/${encodeURIComponent(text(cs.slug))}`}
+                                  >
+                                    {text(cs.title)} <ArrowUpRight size={13} />
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+                            <p className="skill-detail-note">
+                              No published personal projects are tagged with{' '}
+                              {text(selectedSkillDetail.name)} yet.
+                            </p>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  )}
                 </div>
               )}
               {portfolio.interests.length > 0 && (
-                <div className="about-subsection">
+                <div className="about-subsection" id="interests">
                   <h3>Outside the editor</h3>
                   {portfolio.interests.map((interest, i) => (
                     <p key={text(interest.id, String(i))}>
                       {text(interest.title)}
                       {interest.description ? ` — ${text(interest.description)}` : ''}
-                    </p>
-                  ))}
-                </div>
-              )}
-              {portfolio.learningItems.length > 0 && (
-                <div className="about-subsection">
-                  <h3>Currently learning</h3>
-                  {portfolio.learningItems.map((item, i) => (
-                    <p key={text(item.id, String(i))}>
-                      {text(item.title)}
-                      {item.description ? ` — ${text(item.description)}` : ''}
                     </p>
                   ))}
                 </div>
@@ -805,79 +870,93 @@ export default function App() {
               <div className="achievement-list">
                 {portfolio.achievements
                   .filter((item) => text(item.achievementType) !== 'METRIC')
-                  .map((item, index) => (
-                    <article key={text(item.id, String(index))}>
-                      <span className="item-index">0{index + 1}</span>
-                      <div>
-                        <h3>{text(item.title)}</h3>
-                        <p>{text(item.description)}</p>
-                      </div>
-                    </article>
-                  ))}
+                  .map((item, index) => {
+                    const media = item.media as Entry | undefined;
+                    return (
+                      <article key={text(item.id, String(index))}>
+                        {typeof media?.url === 'string' ? (
+                          <img
+                            className="achievement-image"
+                            src={text(media.url)}
+                            alt={text(media.altText, text(item.title))}
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span className="item-index">0{index + 1}</span>
+                        )}
+                        <div>
+                          <h3>{text(item.title)}</h3>
+                          <p>{text(item.description)}</p>
+                        </div>
+                      </article>
+                    );
+                  })}
               </div>
             </section>
           )}
 
-        {sectionVisible('developer_activity') && developerActivity && (
-          <section className="section page-width" id="developer-activity">
-            <SectionHeading
-              number="07"
-              title={sectionHeading('developer_activity', 'Developer activity')}
-              intro={sectionDescription(
-                'developer_activity',
-                'Recent public activity from developer platforms.',
-              )}
-            />
-            <div className="activity-grid">
-              {Boolean(developerActivity.github) && (
-                <article className="activity-card">
-                  <p className="eyebrow">
-                    GITHUB · {text((developerActivity.github as Entry).status).toUpperCase()}
-                  </p>
-                  <h3>{text((developerActivity.github as Entry).username)}</h3>
-                  <p>
-                    {(developerActivity.github as Entry).publicRepos === null
-                      ? '—'
-                      : String((developerActivity.github as Entry).publicRepos)}{' '}
-                    public repositories
-                  </p>
-                  <a
-                    href={text((developerActivity.github as Entry).profileUrl)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    View profile <ArrowUpRight size={14} />
-                  </a>
-                  {entries((developerActivity.github as Entry).repositories)
-                    .slice(0, 4)
-                    .map((repo, index) => (
-                      <p className="repo-line" key={text(repo.name, String(index))}>
-                        <strong>{text(repo.name)}</strong>
-                        {text(repo.description) ? ` — ${text(repo.description)}` : ''}
-                      </p>
-                    ))}
-                </article>
-              )}
-              {Boolean(developerActivity.leetcode) && (
-                <article className="activity-card">
-                  <p className="eyebrow">LEETCODE</p>
-                  <h3>{text((developerActivity.leetcode as Entry).username)}</h3>
-                  <p>
-                    {String((developerActivity.leetcode as Entry).problemsSolved ?? 0)} problems
-                    solved
-                  </p>
-                  <a
-                    href={text((developerActivity.leetcode as Entry).profileUrl)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    View profile <ArrowUpRight size={14} />
-                  </a>
-                </article>
-              )}
-            </div>
-          </section>
-        )}
+        {sectionVisible('developer_activity') &&
+          developerActivity &&
+          Boolean(developerActivity.github || developerActivity.leetcode) && (
+            <section className="section page-width" id="developer-activity">
+              <SectionHeading
+                number="07"
+                title={sectionHeading('developer_activity', 'Developer activity')}
+                intro={sectionDescription(
+                  'developer_activity',
+                  'Recent public activity from developer platforms.',
+                )}
+              />
+              <div className="activity-grid">
+                {Boolean(developerActivity.github) && (
+                  <article className="activity-card">
+                    <p className="eyebrow">
+                      GITHUB · {text((developerActivity.github as Entry).status).toUpperCase()}
+                    </p>
+                    <h3>{text((developerActivity.github as Entry).username)}</h3>
+                    <p>
+                      {(developerActivity.github as Entry).publicRepos === null
+                        ? '—'
+                        : String((developerActivity.github as Entry).publicRepos)}{' '}
+                      public repositories
+                    </p>
+                    <a
+                      href={text((developerActivity.github as Entry).profileUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      View profile <ArrowUpRight size={14} />
+                    </a>
+                    {entries((developerActivity.github as Entry).repositories)
+                      .slice(0, 4)
+                      .map((repo, index) => (
+                        <p className="repo-line" key={text(repo.name, String(index))}>
+                          <strong>{text(repo.name)}</strong>
+                          {text(repo.description) ? ` — ${text(repo.description)}` : ''}
+                        </p>
+                      ))}
+                  </article>
+                )}
+                {Boolean(developerActivity.leetcode) && (
+                  <article className="activity-card">
+                    <p className="eyebrow">LEETCODE</p>
+                    <h3>{text((developerActivity.leetcode as Entry).username)}</h3>
+                    <p>
+                      {String((developerActivity.leetcode as Entry).problemsSolved ?? 0)} problems
+                      solved
+                    </p>
+                    <a
+                      href={text((developerActivity.leetcode as Entry).profileUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      View profile <ArrowUpRight size={14} />
+                    </a>
+                  </article>
+                )}
+              </div>
+            </section>
+          )}
 
         {sectionVisible('blog') && portfolio.hasPublishedBlog && blogPosts.length > 0 && (
           <section className="section page-width" id="blog">
@@ -923,7 +1002,11 @@ export default function App() {
           </section>
         )}
 
-        <section className="section contact-section page-width" id="contact">
+        <section
+          className="section contact-section page-width"
+          id="contact"
+          hidden={!sectionVisible('contact')}
+        >
           <SectionHeading
             number="04"
             title="Let’s talk"

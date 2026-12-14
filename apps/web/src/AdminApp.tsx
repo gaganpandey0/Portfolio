@@ -12,6 +12,7 @@ import {
   Save,
   Send,
   ShieldCheck,
+  Code2,
 } from 'lucide-react';
 import {
   Bar,
@@ -29,6 +30,8 @@ import {
   YAxis,
 } from 'recharts';
 import { adminRequest, clearAdminSession } from './lib/admin-api';
+import ContentWorkbenchUI from './ContentWorkbenchUI';
+import SkillManager from './SkillManager';
 import './admin.css';
 
 type AdminUser = { id: string; email: string; displayName: string };
@@ -61,6 +64,8 @@ type Project = {
   liveUrl: string | null;
   isFeatured: boolean;
   displayOrder: number;
+  skillIds?: string[];
+  skills?: Array<{ id?: string; skillId?: string; skill?: { id?: string; name?: string } }>;
   status: string;
   version: number;
 };
@@ -70,7 +75,7 @@ type Revision = {
   publishedAt: string | null;
   createdAt: string;
 };
-type AdminPage = 'overview' | 'profile' | 'projects' | 'content' | 'operations';
+type AdminPage = 'overview' | 'profile' | 'projects' | 'skills' | 'content' | 'operations';
 
 const blankProject: Omit<Project, 'id' | 'status' | 'version'> = {
   slug: '',
@@ -84,6 +89,7 @@ const blankProject: Omit<Project, 'id' | 'status' | 'version'> = {
   liveUrl: '',
   isFeatured: false,
   displayOrder: 0,
+  skillIds: [],
 };
 
 const blankProfile: Profile = {
@@ -209,7 +215,9 @@ function AdminLogin({
 }
 
 function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => void }) {
-  const [page, setPage] = useState<AdminPage>('overview');
+  const [page, setPage] = useState<AdminPage>(() =>
+    window.location.pathname === '/admin/skills' ? 'skills' : 'overview',
+  );
   const [profile, setProfile] = useState<Profile | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [loadError, setLoadError] = useState('');
@@ -232,6 +240,18 @@ function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => v
     void loadOverview();
   }, []);
 
+  useEffect(() => {
+    const syncPage = () =>
+      setPage(window.location.pathname === '/admin/skills' ? 'skills' : 'overview');
+    window.addEventListener('popstate', syncPage);
+    return () => window.removeEventListener('popstate', syncPage);
+  }, []);
+
+  function navigate(nextPage: AdminPage) {
+    window.history.pushState(null, '', nextPage === 'skills' ? '/admin/skills' : '/admin');
+    setPage(nextPage);
+  }
+
   return (
     <div className="studio-layout">
       <aside className="studio-sidebar">
@@ -244,35 +264,42 @@ function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => v
           <SidebarItem
             active={page === 'overview'}
             icon={<LayoutDashboard size={17} />}
-            onClick={() => setPage('overview')}
+            onClick={() => navigate('overview')}
           >
             Overview
           </SidebarItem>
           <SidebarItem
             active={page === 'profile'}
             icon={<CircleUserRound size={17} />}
-            onClick={() => setPage('profile')}
+            onClick={() => navigate('profile')}
           >
             Profile
           </SidebarItem>
           <SidebarItem
             active={page === 'projects'}
             icon={<FolderKanban size={17} />}
-            onClick={() => setPage('projects')}
+            onClick={() => navigate('projects')}
           >
             Projects
           </SidebarItem>
           <SidebarItem
+            active={page === 'skills'}
+            icon={<Code2 size={17} />}
+            onClick={() => navigate('skills')}
+          >
+            Skills
+          </SidebarItem>
+          <SidebarItem
             active={page === 'content'}
             icon={<FileText size={17} />}
-            onClick={() => setPage('content')}
+            onClick={() => navigate('content')}
           >
             Content
           </SidebarItem>
           <SidebarItem
             active={page === 'operations'}
             icon={<LayoutDashboard size={17} />}
-            onClick={() => setPage('operations')}
+            onClick={() => navigate('operations')}
           >
             Inbox & tools
           </SidebarItem>
@@ -302,9 +329,11 @@ function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => v
                   ? 'Profile'
                   : page === 'projects'
                     ? 'Projects'
-                    : page === 'content'
-                      ? 'Content'
-                      : 'Inbox & tools'}
+                    : page === 'skills'
+                      ? 'Skills'
+                      : page === 'content'
+                        ? 'Content'
+                        : 'Inbox & tools'}
             </strong>
           </div>
           <a href="/" target="_blank" rel="noreferrer">
@@ -326,6 +355,7 @@ function AdminWorkspace({ user, onLogout }: { user: AdminUser; onLogout: () => v
         )}
         {page === 'profile' && <ProfileEditor onSaved={loadOverview} />}
         {page === 'projects' && <ProjectsEditor projects={projects} onRefresh={loadOverview} />}
+        {page === 'skills' && <SkillManager />}
         {page === 'content' && <ContentWorkbench />}
         {page === 'operations' && <OperationsWorkbench />}
       </main>
@@ -350,6 +380,21 @@ const contentResources = [
 ] as const;
 
 function ContentWorkbench() {
+  const [advanced, setAdvanced] = useState(false);
+  return (
+    <div className="content-mode-wrap">
+      <div className="content-mode-switch">
+        <span>{advanced ? 'Advanced JSON editor' : 'Simple content editor'}</span>
+        <button className="admin-quiet" onClick={() => setAdvanced((value) => !value)}>
+          {advanced ? 'Use simple editor' : 'Open advanced JSON editor'}
+        </button>
+      </div>
+      {advanced ? <AdvancedContentWorkbench /> : <ContentWorkbenchUI />}
+    </div>
+  );
+}
+
+function AdvancedContentWorkbench() {
   const [resource, setResource] = useState<string>(contentResources[0][0]);
   const [items, setItems] = useState<unknown[]>([]);
   const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
@@ -615,25 +660,44 @@ function OperationsWorkbench() {
   }
   async function createResume(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!resumeMediaId.trim()) {
-      setError('Upload a PDF and paste its media ID from the media library.');
+    const form = event.currentTarget;
+    const file = new FormData(form).get('resumeFile');
+    if (!resumeMediaId && (!(file instanceof File) || file.size === 0)) {
+      setError('Choose a PDF file to upload.');
       return;
     }
     setBusy(true);
     setError('');
     setNotice('');
     try {
+      let mediaId = resumeMediaId;
+      if (!mediaId) {
+        const data = new FormData();
+        data.set('file', file as File);
+        data.set('folder', 'resumes');
+        const media = await adminRequest<Record<string, unknown>>('/admin/media/upload', {
+          method: 'POST',
+          body: data,
+        });
+        mediaId = String(media.id ?? '');
+        if (!mediaId) throw new Error('The PDF upload did not return a media ID.');
+        setResumeMediaId(mediaId);
+      }
       await adminRequest('/admin/resume', {
         method: 'POST',
         body: JSON.stringify({
-          mediaId: resumeMediaId.trim(),
+          mediaId,
           title: resumeTitle,
           downloadFilename: resumeFileName,
           activate: true,
         }),
       });
-      setNotice('Resume published.');
+      form.reset();
+      setResumeMediaId('');
+      setResumeTitle('Resume');
+      setResumeFileName('gagan-pandey-resume.pdf');
       await load();
+      setNotice('Resume uploaded and published.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Resume could not be created.');
     } finally {
@@ -774,12 +838,14 @@ function OperationsWorkbench() {
           )}
           {tool === 'resume' && (
             <form onSubmit={(event) => void createResume(event)} className="admin-form-grid">
-              <label>
-                PDF media ID
+              <label className="wide">
+                Resume PDF
                 <input
-                  required
-                  value={resumeMediaId}
-                  onChange={(event) => setResumeMediaId(event.target.value)}
+                  type="file"
+                  name="resumeFile"
+                  accept="application/pdf,.pdf"
+                  required={!resumeMediaId}
+                  onChange={() => setResumeMediaId('')}
                 />
               </label>
               <label>
@@ -799,11 +865,10 @@ function OperationsWorkbench() {
                 />
               </label>
               <p className="wide admin-muted">
-                Upload a PDF in Media library, copy its ID from the record, then create the active
-                version.
+                Choose a PDF to upload and publish it as the active resume version.
               </p>
               <button className="admin-primary" disabled={busy}>
-                Publish PDF
+                {busy ? 'Uploading and publishing…' : 'Upload and publish PDF'}
               </button>
             </form>
           )}
@@ -1300,12 +1365,19 @@ function ProjectsEditor({
 }) {
   const [selectedId, setSelectedId] = useState('');
   const [project, setProject] = useState<Project | null>(null);
+  const [availableSkills, setAvailableSkills] = useState<Array<{ id: string; name: string }>>([]);
   const [revisions, setRevisions] = useState<Revision[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<unknown>(null);
+
+  useEffect(() => {
+    adminRequest<Array<{ id: string; name: string }>>('/admin/skills')
+      .then((list) => setAvailableSkills(Array.isArray(list) ? list : []))
+      .catch(() => undefined);
+  }, []);
 
   async function selectProject(id: string) {
     setSelectedId(id);
@@ -1319,7 +1391,10 @@ function ProjectsEditor({
         return;
       }
       const result = await adminRequest<Project>(`/admin/projects/${id}`);
-      setProject(result);
+      const skillIds = (result.skills ?? [])
+        .map((s) => s.skillId ?? s.skill?.id ?? s.id ?? '')
+        .filter(Boolean);
+      setProject({ ...result, skillIds });
       setRevisions(await adminRequest<Revision[]>(`/admin/projects/${id}/revisions`));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load project.');
@@ -1338,13 +1413,33 @@ function ProjectsEditor({
     setBusy(true);
     setError('');
     setMessage('');
-    const { id, status: _status, version, ...fields } = project;
     try {
-      const result = await adminRequest<Project>(id ? `/admin/projects/${id}` : '/admin/projects', {
-        method: id ? 'PATCH' : 'POST',
-        body: JSON.stringify({ ...fields, expectedVersion: version }),
-      });
-      setProject(result);
+      const payload = {
+        slug: project.slug,
+        title: project.title,
+        shortDescription: project.shortDescription,
+        projectType: project.projectType,
+        projectStatus: project.projectStatus,
+        role: project.role,
+        description: project.description,
+        githubUrl: project.githubUrl || null,
+        liveUrl: project.liveUrl || null,
+        isFeatured: project.isFeatured,
+        displayOrder: project.displayOrder,
+        skillIds: project.skillIds ?? [],
+        ...(project.id ? { expectedVersion: project.version } : {}),
+      };
+      const result = await adminRequest<Project>(
+        project.id ? `/admin/projects/${project.id}` : '/admin/projects',
+        {
+          method: project.id ? 'PATCH' : 'POST',
+          body: JSON.stringify(payload),
+        },
+      );
+      const skillIds = (result.skills ?? [])
+        .map((s) => s.skillId ?? s.skill?.id ?? s.id ?? '')
+        .filter(Boolean);
+      setProject({ ...result, skillIds });
       setSelectedId(result.id);
       setMessage('Project saved as a draft.');
       await onRefresh();
@@ -1577,6 +1672,32 @@ function ProjectsEditor({
                     />{' '}
                     Feature this project
                   </label>
+                  {availableSkills.length > 0 && (
+                    <fieldset className="wide multi-field">
+                      <legend>Skills used</legend>
+                      <div className="multi-grid">
+                        {availableSkills.map((skill) => {
+                          const selectedIds = project.skillIds ?? [];
+                          const checked = selectedIds.includes(skill.id);
+                          return (
+                            <label className="check-field" key={skill.id}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(event) => {
+                                  const next = event.target.checked
+                                    ? [...selectedIds, skill.id]
+                                    : selectedIds.filter((entry) => entry !== skill.id);
+                                  patchProject('skillIds', next);
+                                }}
+                              />
+                              {skill.name}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                  )}
                 </div>
                 {error && (
                   <p className="admin-error" role="alert">
@@ -1597,10 +1718,11 @@ function ProjectsEditor({
                       <button
                         type="button"
                         className="admin-secondary"
-                        disabled={busy || project.status === 'PUBLISHED'}
+                        disabled={busy}
                         onClick={() => void publish()}
                       >
-                        <Send size={15} /> Publish
+                        <Send size={15} />{' '}
+                        {project.status === 'PUBLISHED' ? 'Publish changes' : 'Publish'}
                       </button>
                       {project.status === 'PUBLISHED' && (
                         <button

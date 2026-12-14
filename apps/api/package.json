@@ -14,6 +14,8 @@
     "db:migrate:deploy": "tsx src/scripts/prisma-cli.ts migrate deploy",
     "db:migrate:dev": "tsx src/scripts/prisma-cli.ts migrate dev",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:sync": "tsx prisma/seed.ts --sync-content",
+    "db:seed:skills": "tsx prisma/seed-skills.ts",
     "db:reset": "tsx src/scripts/prisma-cli.ts migrate reset --force",
     "admin:create": "tsx src/scripts/admin-create.ts",
     "admin:reset-password": "tsx src/scripts/admin-reset-password.ts",

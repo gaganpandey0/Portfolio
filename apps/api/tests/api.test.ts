@@ -141,6 +141,75 @@ describe('GP Portfolio & Studio API integration tests', () => {
     csrfToken = extractCookieValue(adminCookies, 'gp_csrf') ?? '';
   });
 
+  it('moves skills transactionally before deleting a non-empty category', async () => {
+    const suffix = String(Date.now());
+    const headers = { Cookie: adminCookies, 'x-csrf-token': csrfToken };
+    const source = await request(app)
+      .post('/api/v1/admin/skill-categories')
+      .set(headers)
+      .send({
+        name: 'Source category',
+        slug: `source-${suffix}`,
+        displayOrder: 1,
+        isVisible: true,
+      });
+    const target = await request(app)
+      .post('/api/v1/admin/skill-categories')
+      .set(headers)
+      .send({
+        name: 'Target category',
+        slug: `target-${suffix}`,
+        displayOrder: 2,
+        isVisible: true,
+      });
+    expect(source.status).toBe(201);
+    expect(target.status).toBe(201);
+
+    const skill = await request(app)
+      .post('/api/v1/admin/skills')
+      .set(headers)
+      .send({
+        categoryId: source.body.data.id,
+        name: 'Test React',
+        slug: `test-react-${suffix}`,
+        iconKey: 'react',
+      });
+    expect(skill.status).toBe(201);
+
+    const blockedDelete = await request(app)
+      .delete(`/api/v1/admin/skill-categories/${source.body.data.id}`)
+      .set(headers)
+      .send({});
+    expect(blockedDelete.status).toBe(409);
+
+    const movedDelete = await request(app)
+      .delete(`/api/v1/admin/skill-categories/${source.body.data.id}`)
+      .set(headers)
+      .send({ targetCategoryId: target.body.data.id });
+    expect(movedDelete.status).toBe(200);
+
+    const categories = await request(app).get('/api/v1/admin/skill-categories').set(headers);
+    const targetCategory = categories.body.data.find(
+      (category: { id: string }) => category.id === target.body.data.id,
+    );
+    expect(targetCategory.skills).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: skill.body.data.id })]),
+    );
+    await request(app).delete(`/api/v1/admin/skills/${skill.body.data.id}`).set(headers).send({});
+    await request(app)
+      .delete(`/api/v1/admin/skill-categories/${target.body.data.id}`)
+      .set(headers)
+      .send({});
+  });
+
+  it('lists experience contributions for the form-based content editor', async () => {
+    const response = await request(app)
+      .get('/api/v1/admin/contributions')
+      .set('Cookie', adminCookies);
+    expect(response.status).toBe(200);
+    expect(Array.isArray(response.body.data)).toBe(true);
+  });
+
   it('isolates drafts from public APIs and supports revision publishing & restoration', async () => {
     // Create draft project
     const createRes = await request(app)

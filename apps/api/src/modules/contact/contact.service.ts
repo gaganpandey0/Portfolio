@@ -12,6 +12,7 @@ async function sendOwnerNotification(msg: {
   message: string;
 }) {
   if (!env.smtpConfigured || !env.CONTACT_NOTIFICATION_EMAIL) {
+    logger.warn('Contact notification email skipped: SMTP or CONTACT_NOTIFICATION_EMAIL is not configured');
     return;
   }
   try {
@@ -22,9 +23,9 @@ async function sendOwnerNotification(msg: {
       auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD },
     });
     await transporter.sendMail({
-      from: env.SMTP_USER,
+      from: env.SMTP_FROM || env.SMTP_USER,
       to: env.CONTACT_NOTIFICATION_EMAIL,
-      replyTo: msg.email,
+      replyTo: { name: msg.name, address: msg.email },
       subject: `[Portfolio Contact] ${msg.subject}`,
       text: `From: ${msg.name} <${msg.email}>\nSubject: ${msg.subject}\n\n${msg.message}`,
     });

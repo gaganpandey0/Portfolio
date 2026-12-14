@@ -61,6 +61,26 @@ export async function getPublicExperiences() {
   return loadPublishedEntities('EXPERIENCE', rows);
 }
 
+type SnapshotSkillEntry = {
+  id?: string;
+  skillId?: string;
+  slug?: string;
+  name?: string;
+  skill?: { id?: string; slug?: string; name?: string };
+};
+
+function extractSkillInfo(entry: SnapshotSkillEntry): {
+  id?: string;
+  slug?: string;
+  name?: string;
+} {
+  return {
+    id: entry.skillId ?? entry.skill?.id ?? entry.id,
+    slug: entry.skill?.slug ?? entry.slug,
+    name: entry.skill?.name ?? entry.name,
+  };
+}
+
 export async function getPublicProjects(filters?: {
   featured?: boolean;
   type?: string;
@@ -83,10 +103,11 @@ export async function getPublicProjects(filters?: {
   if (filters?.tech) {
     const target = filters.tech.toLowerCase();
     items = items.filter((p) => {
-      const skills = (p.skills as Array<{ skill?: { slug?: string; name?: string } }>) ?? [];
-      return skills.some(
-        (s) => s.skill?.slug?.toLowerCase() === target || s.skill?.name?.toLowerCase() === target,
-      );
+      const skills = (p.skills as SnapshotSkillEntry[]) ?? [];
+      return skills.some((raw) => {
+        const skill = extractSkillInfo(raw);
+        return skill.slug?.toLowerCase() === target || skill.name?.toLowerCase() === target;
+      });
     });
   }
   if (filters?.search) {
@@ -151,7 +172,7 @@ export async function getPublicCaseStudyBySlug(slug: string) {
 export async function getPublicSkills() {
   const [categories, projects, experiences, caseStudies] = await Promise.all([
     prisma.skillCategory.findMany({
-      where: { isVisible: true },
+      where: { isVisible: true, skills: { some: { isVisible: true } } },
       orderBy: { displayOrder: 'asc' },
       include: {
         skills: {
@@ -184,9 +205,11 @@ export async function getPublicSkills() {
   };
 
   for (const p of projects) {
-    const skills = (p.skills as Array<{ skillId: string }>) ?? [];
+    const skills = (p.skills as SnapshotSkillEntry[]) ?? [];
     for (const s of skills) {
-      ensure(s.skillId).projects.push({
+      const skillId = extractSkillInfo(s).id;
+      if (!skillId) continue;
+      ensure(skillId).projects.push({
         id: String(p.id),
         slug: String(p.slug),
         title: String(p.title),
@@ -194,9 +217,11 @@ export async function getPublicSkills() {
     }
   }
   for (const e of experiences) {
-    const skills = (e.skills as Array<{ skillId: string }>) ?? [];
+    const skills = (e.skills as SnapshotSkillEntry[]) ?? [];
     for (const s of skills) {
-      ensure(s.skillId).experiences.push({
+      const skillId = extractSkillInfo(s).id;
+      if (!skillId) continue;
+      ensure(skillId).experiences.push({
         id: String(e.id),
         companyName: String(e.companyName),
         designation: String(e.designation),
@@ -204,9 +229,11 @@ export async function getPublicSkills() {
     }
   }
   for (const c of caseStudies) {
-    const skills = (c.skills as Array<{ skillId: string }>) ?? [];
+    const skills = (c.skills as SnapshotSkillEntry[]) ?? [];
     for (const s of skills) {
-      ensure(s.skillId).caseStudies.push({
+      const skillId = extractSkillInfo(s).id;
+      if (!skillId) continue;
+      ensure(skillId).caseStudies.push({
         id: String(c.id),
         slug: String(c.slug),
         title: String(c.title),

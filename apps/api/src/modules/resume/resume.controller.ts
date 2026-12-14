@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { NotFoundError } from '../../errors/AppError.js';
+import { AppError, NotFoundError } from '../../errors/AppError.js';
 import { resolveLocalUploadPath } from '../media/media.service.js';
 import {
   activateResumeVersion,
@@ -61,6 +61,22 @@ export async function publicResumeDownloadHandler(req: Request, res: Response): 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `${disposition}; filename="${safeFilename}"`);
     res.sendFile(filePath);
+    return;
+  }
+
+  if (disposition === 'inline') {
+    let pdf: Buffer;
+    try {
+      const response = await fetch(resume.media.url, { signal: AbortSignal.timeout(15_000) });
+      if (!response.ok) throw new Error('Resume file could not be fetched');
+      pdf = Buffer.from(await response.arrayBuffer());
+    } catch {
+      throw new AppError(502, 'RESUME_PREVIEW_UNAVAILABLE', 'Resume preview is unavailable');
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${safeFilename}"`);
+    res.setHeader('Content-Length', pdf.length);
+    res.send(pdf);
     return;
   }
 

@@ -713,6 +713,20 @@ attachPublishRoutes(contentAdminRouter, '/experience', 'EXPERIENCE', (id) =>
   prisma.experience.findUnique({ where: { id }, include: expInclude }),
 );
 
+contentAdminRouter.get(
+  '/contributions',
+  asyncHandler(async (_req, res) => {
+    const list = await prisma.professionalContribution.findMany({
+      orderBy: { displayOrder: 'asc' },
+      include: {
+        experience: { select: { companyName: true, designation: true } },
+        skills: { include: { skill: true } },
+      },
+    });
+    res.json({ success: true, data: list });
+  }),
+);
+
 contentAdminRouter.post(
   '/contributions',
   validateBody(contributionInputSchema),
@@ -782,6 +796,36 @@ const skillInputSchema = z.object({
   displayOrder: z.number().int().min(0).default(0),
   isVisible: z.boolean().default(true),
 });
+const skillBulkSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('visibility'),
+    skillIds: z.array(z.string().uuid()).min(1),
+    isVisible: z.boolean(),
+  }),
+  z.object({
+    action: z.literal('move'),
+    skillIds: z.array(z.string().uuid()).min(1),
+    categoryId: z.string().uuid(),
+  }),
+  z.object({ action: z.literal('delete'), skillIds: z.array(z.string().uuid()).min(1) }),
+]);
+const skillOrderSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        categoryId: z.string().uuid(),
+        displayOrder: z.number().int().min(0),
+      }),
+    )
+    .min(1),
+});
+const categoryOrderSchema = z.object({
+  items: z.array(z.object({ id: z.string().uuid(), displayOrder: z.number().int().min(0) })).min(1),
+});
+const categoryDeleteSchema = z
+  .object({ targetCategoryId: z.string().uuid().optional() })
+  .default({});
 
 contentAdminRouter.get(
   '/skill-categories',
@@ -798,8 +842,51 @@ contentAdminRouter.post(
   '/skill-categories',
   validateBody(skillCategorySchema),
   asyncHandler(async (req, res) => {
-    const item = await prisma.skillCategory.create({ data: req.body });
+    const item = await prisma.$transaction(async (tx) => {
+      const category = await tx.skillCategory.create({ data: req.body });
+      await recordAuditLog(
+        {
+          userId: req.adminUser!.sub,
+          action: 'CREATE',
+          entityType: 'SKILL_CATEGORY',
+          entityId: category.id,
+          description: `Created skill category ${category.name}`,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+      return category;
+    });
     res.status(201).json({ success: true, data: item });
+  }),
+);
+
+contentAdminRouter.patch(
+  '/skill-categories/reorder',
+  validateBody(categoryOrderSchema),
+  asyncHandler(async (req, res) => {
+    await prisma.$transaction(async (tx) => {
+      await Promise.all(
+        req.body.items.map((item: { id: string; displayOrder: number }) =>
+          tx.skillCategory.update({
+            where: { id: item.id },
+            data: { displayOrder: item.displayOrder },
+          }),
+        ),
+      );
+      await recordAuditLog(
+        {
+          userId: req.adminUser!.sub,
+          action: 'REORDER',
+          entityType: 'SKILL_CATEGORY',
+          description: `Reordered ${req.body.items.length} skill categories`,
+          changes: { items: req.body.items },
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
+    res.json({ success: true, data: null });
   }),
 );
 
@@ -807,9 +894,23 @@ contentAdminRouter.patch(
   '/skill-categories/:id',
   validateBody(skillCategorySchema.partial()),
   asyncHandler(async (req, res) => {
-    const item = await prisma.skillCategory.update({
-      where: { id: String(req.params.id) },
-      data: req.body,
+    const item = await prisma.$transaction(async (tx) => {
+      const category = await tx.skillCategory.update({
+        where: { id: String(req.params.id) },
+        data: req.body,
+      });
+      await recordAuditLog(
+        {
+          userId: req.adminUser!.sub,
+          action: 'UPDATE',
+          entityType: 'SKILL_CATEGORY',
+          entityId: category.id,
+          description: `Updated skill category ${category.name}`,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+      return category;
     });
     res.json({ success: true, data: item });
   }),
@@ -817,8 +918,50 @@ contentAdminRouter.patch(
 
 contentAdminRouter.delete(
   '/skill-categories/:id',
+  validateBody(categoryDeleteSchema),
   asyncHandler(async (req, res) => {
-    await prisma.skillCategory.delete({ where: { id: String(req.params.id) } });
+    const id = String(req.params.id);
+    await prisma.$transaction(async (tx) => {
+      const category = await tx.skillCategory.findUniqueOrThrow({
+        where: { id },
+        include: { skills: { orderBy: { displayOrder: 'asc' } } },
+      });
+      const targetCategoryId = req.body.targetCategoryId as string | undefined;
+      if (category.skills.length && (!targetCategoryId || targetCategoryId === id)) {
+        throw new ConflictError(
+          'Move the category skills to another category before deleting it.',
+          'CATEGORY_NOT_EMPTY',
+        );
+      }
+      if (targetCategoryId) {
+        const target = await tx.skillCategory.findUniqueOrThrow({
+          where: { id: targetCategoryId },
+          include: { skills: { orderBy: { displayOrder: 'asc' } } },
+        });
+        const nextOrder = target.skills.length
+          ? Math.max(...target.skills.map((skill) => skill.displayOrder)) + 1
+          : 0;
+        for (const [index, skill] of category.skills.entries()) {
+          await tx.skill.update({
+            where: { id: skill.id },
+            data: { categoryId: targetCategoryId, displayOrder: nextOrder + index },
+          });
+        }
+      }
+      await tx.skillCategory.delete({ where: { id } });
+      await recordAuditLog(
+        {
+          userId: req.adminUser!.sub,
+          action: 'DELETE',
+          entityType: 'SKILL_CATEGORY',
+          entityId: id,
+          description: `Deleted skill category ${category.name}`,
+          changes: targetCategoryId ? { movedSkillsToCategoryId: targetCategoryId } : undefined,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
     res.json({ success: true, data: null });
   }),
 );
@@ -838,8 +981,127 @@ contentAdminRouter.post(
   '/skills',
   validateBody(skillInputSchema),
   asyncHandler(async (req, res) => {
-    const item = await prisma.skill.create({ data: req.body });
+    const item = await prisma.$transaction(async (tx) => {
+      const skill = await tx.skill.create({ data: req.body });
+      await recordAuditLog(
+        {
+          userId: req.adminUser!.sub,
+          action: 'CREATE',
+          entityType: 'SKILL',
+          entityId: skill.id,
+          description: `Created skill ${skill.name}`,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+      return skill;
+    });
     res.status(201).json({ success: true, data: item });
+  }),
+);
+
+contentAdminRouter.patch(
+  '/skills/reorder',
+  validateBody(skillOrderSchema),
+  asyncHandler(async (req, res) => {
+    await prisma.$transaction(async (tx) => {
+      await Promise.all(
+        req.body.items.map((item: { id: string; categoryId: string; displayOrder: number }) =>
+          tx.skill.update({
+            where: { id: item.id },
+            data: { categoryId: item.categoryId, displayOrder: item.displayOrder },
+          }),
+        ),
+      );
+      await recordAuditLog(
+        {
+          userId: req.adminUser!.sub,
+          action: 'REORDER',
+          entityType: 'SKILL',
+          description: `Reordered ${req.body.items.length} skills`,
+          changes: { items: req.body.items },
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
+    res.json({ success: true, data: null });
+  }),
+);
+
+contentAdminRouter.patch(
+  '/skills/bulk',
+  validateBody(skillBulkSchema),
+  asyncHandler(async (req, res) => {
+    const { action, skillIds } = req.body as z.infer<typeof skillBulkSchema>;
+    await prisma.$transaction(async (tx) => {
+      if (action === 'delete') {
+        const [projects, experiences, contributions, caseStudies] = await Promise.all([
+          tx.projectSkill.count({ where: { skillId: { in: skillIds } } }),
+          tx.experienceSkill.count({ where: { skillId: { in: skillIds } } }),
+          tx.contributionSkill.count({ where: { skillId: { in: skillIds } } }),
+          tx.caseStudySkill.count({ where: { skillId: { in: skillIds } } }),
+        ]);
+        if (projects + experiences + contributions + caseStudies) {
+          throw new ConflictError(
+            'One or more selected skills are linked to portfolio content.',
+            'SKILL_IN_USE',
+          );
+        }
+        await tx.skill.deleteMany({ where: { id: { in: skillIds } } });
+        await recordAuditLog(
+          {
+            userId: req.adminUser!.sub,
+            action: 'BULK_DELETE',
+            entityType: 'SKILL',
+            description: `Deleted ${skillIds.length} skills`,
+            changes: { skillIds },
+            requestId: req.requestId,
+          },
+          tx,
+        );
+        return;
+      }
+      const data =
+        action === 'visibility'
+          ? { isVisible: req.body.isVisible as boolean }
+          : { categoryId: req.body.categoryId as string };
+      if (action === 'move') {
+        const target = await tx.skillCategory.findUniqueOrThrow({
+          where: { id: req.body.categoryId as string },
+          include: { skills: { orderBy: { displayOrder: 'asc' } } },
+        });
+        const selectedSkills = await tx.skill.findMany({
+          where: { id: { in: skillIds } },
+          orderBy: { displayOrder: 'asc' },
+        });
+        const nextOrder = target.skills.length
+          ? Math.max(...target.skills.map((skill) => skill.displayOrder)) + 1
+          : 0;
+        await Promise.all(
+          selectedSkills.map((skill, index) =>
+            tx.skill.update({
+              where: { id: skill.id },
+              data: { categoryId: target.id, displayOrder: nextOrder + index },
+            }),
+          ),
+        );
+      } else {
+        await tx.skill.updateMany({ where: { id: { in: skillIds } }, data });
+      }
+      await recordAuditLog(
+        {
+          userId: req.adminUser!.sub,
+          action: 'BULK_UPDATE',
+          entityType: 'SKILL',
+          description: `${action === 'move' ? 'Moved' : 'Changed visibility for'} ${skillIds.length} skills`,
+          changes: { skillIds, ...data },
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
+    res.json({ success: true, data: null });
   }),
 );
 
@@ -847,9 +1109,20 @@ contentAdminRouter.patch(
   '/skills/:id',
   validateBody(skillInputSchema.partial()),
   asyncHandler(async (req, res) => {
-    const item = await prisma.skill.update({
-      where: { id: String(req.params.id) },
-      data: req.body,
+    const item = await prisma.$transaction(async (tx) => {
+      const skill = await tx.skill.update({ where: { id: String(req.params.id) }, data: req.body });
+      await recordAuditLog(
+        {
+          userId: req.adminUser!.sub,
+          action: 'UPDATE',
+          entityType: 'SKILL',
+          entityId: skill.id,
+          description: `Updated skill ${skill.name}`,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+      return skill;
     });
     res.json({ success: true, data: item });
   }),
@@ -858,7 +1131,34 @@ contentAdminRouter.patch(
 contentAdminRouter.delete(
   '/skills/:id',
   asyncHandler(async (req, res) => {
-    await prisma.skill.delete({ where: { id: String(req.params.id) } });
+    const id = String(req.params.id);
+    await prisma.$transaction(async (tx) => {
+      const skill = await tx.skill.findUniqueOrThrow({ where: { id } });
+      const [projects, experiences, contributions, caseStudies] = await Promise.all([
+        tx.projectSkill.count({ where: { skillId: id } }),
+        tx.experienceSkill.count({ where: { skillId: id } }),
+        tx.contributionSkill.count({ where: { skillId: id } }),
+        tx.caseStudySkill.count({ where: { skillId: id } }),
+      ]);
+      if (projects + experiences + contributions + caseStudies) {
+        throw new ConflictError(
+          'This skill is linked to portfolio content. Remove those links before deleting it.',
+          'SKILL_IN_USE',
+        );
+      }
+      await tx.skill.delete({ where: { id } });
+      await recordAuditLog(
+        {
+          userId: req.adminUser!.sub,
+          action: 'DELETE',
+          entityType: 'SKILL',
+          entityId: id,
+          description: `Deleted skill ${skill.name}`,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
     res.json({ success: true, data: null });
   }),
 );
@@ -875,7 +1175,6 @@ const educationSchema = z.object({
   endDate: z.coerce.date().nullable().optional(),
   grade: z.string().trim().max(40).nullable().optional(),
   description: z.string().trim().max(2000).nullable().optional(),
-  achievements: z.array(z.string().trim().max(300)).optional(),
   displayOrder: z.number().int().min(0).default(0),
 });
 
@@ -984,6 +1283,7 @@ const achievementSchema = z.object({
   suffix: z.string().trim().max(12).nullable().optional(),
   iconKey: z.string().trim().max(60).nullable().optional(),
   mediaId: z.string().uuid().nullable().optional(),
+  caseStudyId: z.string().uuid().nullable().optional(),
   achievedAt: z.coerce.date().nullable().optional(),
   displayOrder: z.number().int().min(0).default(0),
 });

@@ -1,9 +1,17 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Moon, Sun } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { ArrowLeft, ArrowUpRight } from 'lucide-react';
 import { trackVisitorEvent } from './lib/visitor-analytics';
+import { SiteHeader, type SiteHeaderItem } from './SiteHeader';
+import {
+  createNavigationSections,
+  emptyNavigationPortfolio,
+  type NavigationPortfolio,
+  type NavigationSection,
+} from './siteNavigation';
 
 type RecordValue = Record<string, unknown>;
 type Payload<T> = { success?: boolean; data?: T; error?: { message?: string } };
+const ResumePdfViewer = lazy(() => import('./ResumePdfViewer'));
 
 function value(input: unknown, fallback = ''): string {
   return typeof input === 'string' ? input : fallback;
@@ -22,38 +30,54 @@ async function get<T>(path: string): Promise<T> {
 }
 
 function PageFrame({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState(() => {
-    const saved = localStorage.getItem('gp-theme');
-    return saved === 'light' || saved === 'dark' ? saved : 'system';
-  });
+  const [navigationSections, setNavigationSections] = useState<NavigationSection[]>(() =>
+    createNavigationSections(emptyNavigationPortfolio, null, false),
+  );
+  const [navigationError, setNavigationError] = useState('');
   useEffect(() => {
-    if (theme === 'system') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme;
-    localStorage.setItem('gp-theme', theme);
-  }, [theme]);
+    let active = true;
+    async function loadNavigation() {
+      const partialPortfolio = await get<Partial<NavigationPortfolio>>('/portfolio');
+      const portfolio = { ...emptyNavigationPortfolio, ...partialPortfolio };
+      const [activityResult, blogResult] = await Promise.allSettled([
+        get<RecordValue | null>('/developer-activity'),
+        portfolio.hasPublishedBlog ? get<RecordValue[]>('/blog') : Promise.resolve([]),
+      ]);
+      const developerActivity = activityResult.status === 'fulfilled' ? activityResult.value : null;
+      const blogPosts = blogResult.status === 'fulfilled' ? blogResult.value : [];
+      if (active) {
+        setNavigationSections(
+          createNavigationSections(portfolio, developerActivity, blogPosts.length > 0),
+        );
+        if (activityResult.status === 'rejected' || blogResult.status === 'rejected')
+          setNavigationError('Some navigation links could not be loaded.');
+      }
+    }
+    loadNavigation().catch((cause: unknown) => {
+      if (active)
+        setNavigationError(
+          cause instanceof Error ? cause.message : 'Navigation could not be loaded.',
+        );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const navigationItems: SiteHeaderItem[] = navigationSections.map(({ id, label, icon }) => ({
+    id,
+    label,
+    href: `/#${id}`,
+    icon,
+  }));
+
   return (
     <>
-      <header className="site-header">
-        <a className="wordmark" href="/#top">
-          GP<span>.</span>
-        </a>
-        <nav aria-label="Main navigation">
-          <a href="/#work">Work</a>
-          <a href="/#experience">Experience</a>
-          <a href="/#about">About</a>
-          <a href="/#contact">Contact</a>
-        </nav>
-        <button
-          className="theme-toggle"
-          type="button"
-          onClick={() =>
-            setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')
-          }
-          aria-label={`Theme: ${theme}. Switch to ${theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system'}`}
-        >
-          {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-        </button>
-      </header>
+      <SiteHeader items={navigationItems} homeHref="/#top" />
+      {navigationError && (
+        <p className="navigation-error page-width" role="alert">
+          {navigationError}
+        </p>
+      )}
       <main className="route-main page-width">{children}</main>
       <footer className="site-footer page-width">
         <a className="wordmark" href="/#top">
@@ -204,7 +228,7 @@ function ProjectRoute({ slug }: { slug: string }) {
             )}
           </div>
           <div className="detail-copy">
-            <p>{value(project.description)}</p>
+            <ProjectDescription content={value(project.description)} />
             {value(project.problemStatement) && (
               <DetailSection title="The problem" content={value(project.problemStatement)} />
             )}
@@ -391,21 +415,6 @@ function ResumeRoute() {
             <div className="resume-actions">
               <a
                 className="button-link"
-                href="/api/v1/public/resume/download?inline=1"
-                target="_blank"
-                rel="noreferrer"
-                onClick={() =>
-                  trackVisitorEvent({
-                    eventType: 'RESUME_VIEW',
-                    pagePath: '/resume',
-                    metadata: { resumeId: value(resume.id) || undefined, source: 'resume_page' },
-                  })
-                }
-              >
-                View PDF <ArrowUpRight size={16} />
-              </a>
-              <a
-                className="button-link"
                 href="/api/v1/public/resume/download"
                 onClick={() =>
                   trackVisitorEvent({
@@ -418,6 +427,9 @@ function ResumeRoute() {
                 Download PDF <ArrowUpRight size={16} />
               </a>
             </div>
+            <Suspense fallback={<p className="resume-pdf-message">Loading PDF viewer…</p>}>
+              <ResumePdfViewer file="/api/v1/public/resume/download?inline=1" />
+            </Suspense>
           </>
         ) : (
           <p className="route-loading">
@@ -480,6 +492,60 @@ function DetailSection({ title, content }: { title: string; content: string }) {
         <p key={`${i}-${line}`}>{line}</p>
       ))}
     </section>
+  );
+}
+function ProjectDescription({ content }: { content: string }) {
+  // shortcut: named project sections and inline lists only; use a Markdown parser if content expands.
+  const sections = content
+    .replace(
+      /#{1,3}\s*(Overview|Problem statement|Solution|Key features|My contributions|Technology stack|Outcome)\s*/gi,
+      '\n@@PROJECT_SECTION@@$1\n',
+    )
+    .split('\n@@PROJECT_SECTION@@')
+    .map((section) => {
+      const [firstLine, ...rest] = section.trim().split(/\r?\n/);
+      const heading = firstLine?.match(
+        /^(Overview|Problem statement|Solution|Key features|My contributions|Technology stack|Outcome)$/i,
+      );
+      return {
+        title: heading?.[1],
+        content: (heading ? rest.join('\n') : section).trim(),
+      };
+    })
+    .filter((section) => section.content);
+
+  return (
+    <div className="project-description">
+      {sections.map(({ title, content: sectionContent }, index) => {
+        const isList = /^(Key features|My contributions)$/i.test(title ?? '');
+        const isTechStack = /^Technology stack$/i.test(title ?? '');
+        const items = isTechStack
+          ? sectionContent.split(',')
+          : isList
+            ? sectionContent.split(/\s+-\s+/)
+            : [];
+
+        return (
+          <section className="project-description-section" key={`${title ?? 'intro'}-${index}`}>
+            {title && <h2>{title}</h2>}
+            {items.length > 0 ? (
+              <ul className={isTechStack ? 'project-tech-tags' : undefined}>
+                {items.map((item, itemIndex) => (
+                  <li key={`${itemIndex}-${item}`}>{item.trim().replace(/^-+\s*/, '')}</li>
+                ))}
+              </ul>
+            ) : (
+              sectionContent
+                .split(/\n+/)
+                .filter(Boolean)
+                .map((paragraph, paragraphIndex) => (
+                  <p key={`${paragraphIndex}-${paragraph}`}>{paragraph.trim()}</p>
+                ))
+            )}
+          </section>
+        );
+      })}
+    </div>
   );
 }
 function titleCase(key: string) {

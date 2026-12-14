@@ -20,6 +20,8 @@
     "db:migrate": "pnpm --filter @gp/api db:migrate",
     "db:migrate:deploy": "pnpm --filter @gp/api db:migrate:deploy",
     "db:seed": "pnpm --filter @gp/api db:seed",
+    "db:seed:sync": "pnpm --filter @gp/api db:seed:sync",
+    "db:seed:skills": "pnpm --filter @gp/api db:seed:skills",
     "db:reset": "pnpm --filter @gp/api db:reset",
     "admin:create": "pnpm --filter @gp/api admin:create",
     "admin:reset-password": "pnpm --filter @gp/api admin:reset-password",

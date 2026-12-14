@@ -2,23 +2,23 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Command, CornerDownLeft, Terminal as TerminalIcon, X } from 'lucide-react';
 import { trackVisitorEvent } from './lib/visitor-analytics';
 
-type Props = { projectCount: number; onOpenTerminal: () => void };
+type Props = { sections: Array<{ id: string; label: string }>; onOpenTerminal: () => void };
 
-export function CommandPalette({ projectCount, onOpenTerminal }: Props) {
+export function CommandPalette({ sections, onOpenTerminal }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const commands = useMemo(
     () => [
-      { label: 'Go to selected work', hint: 'Section', run: () => scrollTo('#work') },
-      { label: 'Go to experience', hint: 'Section', run: () => scrollTo('#experience') },
-      { label: 'Go to about', hint: 'Section', run: () => scrollTo('#about') },
-      { label: 'Go to contact', hint: 'Section', run: () => scrollTo('#contact') },
+      ...sections.map(({ id, label }) => ({
+        label: `Go to ${label.toLowerCase()}`,
+        hint: 'Section',
+        run: () => scrollTo(`#${id}`),
+      })),
       { label: 'Open developer terminal', hint: 'Interactive', run: onOpenTerminal },
-      { label: `Browse ${projectCount} projects`, hint: 'Projects', run: () => scrollTo('#work') },
     ],
-    [onOpenTerminal, projectCount],
+    [onOpenTerminal, sections],
   );
   const filtered = commands.filter((item) =>
     item.label.toLowerCase().includes(query.toLowerCase()),
@@ -31,13 +31,13 @@ export function CommandPalette({ projectCount, onOpenTerminal }: Props) {
     item.run();
   }
 
-  function openPalette(trigger: 'shortcut' | 'button') {
+  function openPalette() {
     setOpen(true);
     setQuery('');
     trackVisitorEvent({
       eventType: 'COMMAND_PALETTE_OPEN',
       pagePath: window.location.pathname,
-      metadata: { trigger },
+      metadata: { trigger: 'shortcut' },
     });
   }
 
@@ -45,7 +45,7 @@ export function CommandPalette({ projectCount, onOpenTerminal }: Props) {
     function onKeyDown(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        openPalette('shortcut');
+        openPalette();
       }
       if (event.key === 'Escape') setOpen(false);
     }
@@ -59,16 +59,6 @@ export function CommandPalette({ projectCount, onOpenTerminal }: Props) {
 
   return (
     <>
-      <button
-        className="palette-trigger"
-        type="button"
-        onClick={() => openPalette('button')}
-        aria-label="Open command palette"
-      >
-        <Command size={16} />
-        <span>Quick jump</span>
-        <kbd>⌘ K</kbd>
-      </button>
       {open && (
         <div
           className="overlay-backdrop"
@@ -179,8 +169,14 @@ export function DeveloperTerminal({ open, onClose }: { open: boolean; onClose: (
   ]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (open) input.current?.focus();
-  }, [open]);
+    if (!open) return;
+    input.current?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [open, onClose]);
   if (!open) return null;
 
   function submit(event: FormEvent) {
@@ -254,6 +250,8 @@ export function TerminalButton({ onClick }: { onClick: () => void }) {
     <button
       className="terminal-trigger"
       type="button"
+      aria-label="Open developer terminal"
+      title="Open terminal"
       onClick={() => {
         trackVisitorEvent({
           eventType: 'TERMINAL_OPEN',
@@ -263,7 +261,7 @@ export function TerminalButton({ onClick }: { onClick: () => void }) {
         onClick();
       }}
     >
-      <TerminalIcon size={15} /> Open terminal
+      <TerminalIcon size={17} />
     </button>
   );
 }
