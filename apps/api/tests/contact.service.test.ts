@@ -1,21 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { sendMailMock, createTransportMock, prismaCreateMock, warnMock, mockEnv } = vi.hoisted(() => ({
-  sendMailMock: vi.fn(),
-  createTransportMock: vi.fn(),
-  prismaCreateMock: vi.fn(),
-  warnMock: vi.fn(),
-  mockEnv: {
-    SMTP_HOST: 'smtp.example.com',
-    SMTP_PORT: 587,
-    SMTP_SECURE: false,
-    SMTP_USER: 'smtp-user',
-    SMTP_PASSWORD: 'smtp-password',
-    SMTP_FROM: 'Portfolio <noreply@example.com>',
-    CONTACT_NOTIFICATION_EMAIL: 'owner@example.com' as string | undefined,
-    smtpConfigured: true,
-  },
-}));
+const { sendMailMock, createTransportMock, prismaCreateMock, warnMock, mockEnv } = vi.hoisted(
+  () => ({
+    sendMailMock: vi.fn(),
+    createTransportMock: vi.fn(),
+    prismaCreateMock: vi.fn(),
+    warnMock: vi.fn(),
+    mockEnv: {
+      SMTP_HOST: 'smtp.example.com',
+      SMTP_PORT: 587,
+      SMTP_SECURE: false,
+      SMTP_USER: 'smtp-user',
+      SMTP_PASSWORD: 'smtp-password',
+      SMTP_FROM: 'Portfolio <noreply@example.com>',
+      CONTACT_NOTIFICATION_EMAIL: 'owner@example.com' as string | undefined,
+      smtpConfigured: true,
+    },
+  }),
+);
 
 vi.mock('nodemailer', () => ({
   default: { createTransport: createTransportMock.mockReturnValue({ sendMail: sendMailMock }) },
@@ -42,7 +44,10 @@ describe('contact notification mail', () => {
     mockEnv.smtpConfigured = true;
     mockEnv.SMTP_FROM = 'Portfolio <noreply@example.com>';
     mockEnv.CONTACT_NOTIFICATION_EMAIL = 'owner@example.com';
-    prismaCreateMock.mockResolvedValue({ id: 'msg-1', createdAt: new Date('2026-01-01T00:00:00Z') });
+    prismaCreateMock.mockResolvedValue({
+      id: 'msg-1',
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+    });
     sendMailMock.mockResolvedValue({ messageId: '1' });
   });
 

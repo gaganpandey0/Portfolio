@@ -12,7 +12,9 @@ async function sendOwnerNotification(msg: {
   message: string;
 }) {
   if (!env.smtpConfigured || !env.CONTACT_NOTIFICATION_EMAIL) {
-    logger.warn('Contact notification email skipped: SMTP or CONTACT_NOTIFICATION_EMAIL is not configured');
+    logger.warn(
+      'Contact notification email skipped: SMTP or CONTACT_NOTIFICATION_EMAIL is not configured',
+    );
     return;
   }
   try {
