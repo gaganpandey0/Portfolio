@@ -51,15 +51,18 @@ export function createApp() {
   );
 
   app.use(
-    cors({
-      origin(origin, callback) {
-        if (!origin || env.allowedOrigins.includes(origin)) {
-          callback(null, true);
-        } else {
-          callback(new Error('Origin not allowed by CORS'));
-        }
-      },
-      credentials: true,
+    cors((req, callback) => {
+      const origin = req.header('Origin');
+      const host = req.header('Host');
+      // Same-host Origin headers are sent by browsers on <script crossorigin> / <link crossorigin>.
+      const isSameHost = Boolean(
+        origin && host && (origin === `https://${host}` || origin === `http://${host}`),
+      );
+      if (!origin || isSameHost || env.allowedOrigins.includes(origin)) {
+        callback(null, { origin: true, credentials: true });
+      } else {
+        callback(new Error('Origin not allowed by CORS'));
+      }
     }),
   );
 
